@@ -1405,3 +1405,74 @@ and manifest select the corrected grip and record the shield as user-approved.
 All ten unarmed action hashes remain unchanged. Only WLDAS was replaced. No
 executable/version change. In-game visual review remains outstanding; all
 models, images and diagnostic pose data stay local.
+
+
+### Complete light-warrior equipment inventory
+
+The batch tools build the actual WLD (sword/shield), WLS (sword), and WLU
+(shield) inventory: 10 + 9 + 10 sheets, 3,104 stored directional frames.
+Death uses the existing shared unarmed sheet; WLS has no block sheet. Original
+CL2 headers and NN8 dimensions are checked before planning. AT has 16 rows in
+128-pixel logical cells; other equipment sheets use original 96-pixel cells.
+All three equipped casting sets store 20 rows, including LM (the previously
+approved unarmed LM stores an extra row). Direction order remains
+S, SW, W, NW, N, NE, E, SE.
+
+`capture_equipment_mounts.py` freezes the approved S1 leather-in-palm and red
+H3 forearm transforms from the accepted scene. `prepare_equipped_sources.py`
+selects existing native 1hsShd walk, weaponAttack, flinch_B, and withstand clips
+and verifies their skeleton against the edited model. No source clip is
+invented. `equipped_set_plan.py` plans 17 canonical renders and 12 exact
+copies/aliases. Original sheets show the sword put away for town and casting;
+shield remains visible. Approved unarmed town/cast sheets supply the sword-only
+versions, with LM cropped to its actual equipped 20-row layout.
+
+`author_equipped_motion.py` appends sampled animation tracks without changing
+meshes, skin bindings, nodes, materials, images, or the original binary data.
+The approved shortened unarmed gait supplies core/legs; native equipment arms
+supply their weapon motion. Finger poses maintain the accepted grips. Per-arm
+IK can lower the guard using a native elbow pole and fixed limb lengths;
+pose blending and wrist-motion controls keep gestures inside the existing
+canvases. Sword contact is aligned to game attack frame 9. Casting uses the
+approved Gizmo body motion, fire bubble, lightning, and final QM option 2.
+
+`preflight_equipped_sets.py` checks every authored pose in eight directions,
+including full southeast-projected equipment shadows and the sword centreline
+against opaque body surfaces. This is not exhaustive blade-edge collision
+certification. Small conservative numerical margins are followed by strict
+raster body/shadow bounds checks; no clipped image is accepted. The renderer's
+optional root-anchor frame is zero for these sampled clips; legacy references
+keep their previous frame-one default. Shadow projection uses the same formula
+with vectorized vertex extraction. Geometry scale, fixed tile anchor, lighting,
+shadow length, and original sheet/cell dimensions remain unchanged.
+
+Run preflight again to retry only unsafe motions. `build_equipped_sets.py`
+renders validated motions with two local workers, caches by inputs/tool hashes,
+then validates the complete 29-sheet pack and creates three all-action GIFs plus
+all-action/eight-direction grids. `install_equipped_sets.py` requires the full
+report and unchanged starting live hashes; it archives prior installed files,
+checks all 11 existing custom sheets, installs the complete pack, updates the
+private manifest/mirror to 39 custom sheets, and verifies the executable hash.
+It does not build or replace the executable. Asset-only work retains 0.4.1-pre.
+All artwork, extracted tracks, private recipes, reports, scenes, and previews
+remain outside Git. In-game appearance requires a gameplay review after reload.
+
+
+The completed local pack passed all 17 canonical render checks and all 29
+original-layout file checks, covering 3,104 stored directional frames. Installed
+under the existing HD warrior folders, with 28 changed PNGs and the exact approved
+WLDAS retained. The private manifest/mirror now contains 39 custom sheets. All
+11 previous custom hashes, including final unarmed QM option 2 and shared death,
+remain unchanged. Exact previous installed files and all-action GIF/grid reviews
+are archived in `Light Warrior Equipment Sets 2026-10-25` beside the local model.
+No gameplay session was used to certify the newly installed actions.
+
+The sword attack uses a compact native gesture (full torso motion, arm excursion
+0.1, 0.05 m guard adjustment), retaining the frame-9 contact. The combined hit
+reaction uses half the native torso excursion and a 0.1 m guard adjustment to
+keep its head/equipment shadow inside the fixed cell. Shield-only block uses a
+0.25 native arm blend and 0.15 m lower guard. These are animation adjustments;
+mesh dimensions, limb lengths, sword/shield scale, and projected shadow length
+are unchanged. Full-resolution raster checks determine acceptance after the
+geometry preflight; an initial combined hit render was rejected for touching
+an edge and was replaced before installation.
