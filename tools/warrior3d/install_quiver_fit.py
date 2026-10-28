@@ -45,7 +45,7 @@ def install(file,archive):
    shutil.copy2(asset,archive/'Equipment'/asset.name)
    if asset.with_suffix('.fit.json').exists():shutil.copy2(asset.with_suffix('.fit.json'),archive/'Equipment'/asset.with_suffix('.fit.json').name)
   if plan.get('quiver_arrow_wall_revision'):
-   previous_assets={Path(e['previous_asset_path']) for j in plan['jobs'] for e in json.loads(Path(j['reference']).read_text())['equipment'] if e.get('previous_asset_path')};(archive/'PreviousEquipment').mkdir()
+   previous_assets={Path(e['previous_asset_path']) for j in plan['jobs'] for e in json.loads(Path(j['reference']).read_text())['equipment'] if e.get('previous_asset_path')};previous_assets.add(Path(wall['source']));(archive/'PreviousEquipment').mkdir()
    for asset in previous_assets:shutil.copy2(asset,archive/'PreviousEquipment'/asset.name)
   for j in plan['jobs']:
    ref=json.loads(Path(j['reference']).read_text())
