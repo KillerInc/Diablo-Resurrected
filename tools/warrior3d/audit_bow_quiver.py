@@ -1,7 +1,8 @@
 """Blender --python SCRIPT -- QUIVER_PLAN.json
 Verify the final mount over every source pose. Strap contact is reported
 separately from the pouch, rim, bottom and arrow geometry.
-Explicit minor-back-overlap plans may intersect the pouch; arrows stay protected.
+Explicit minor-back-overlap plans may intersect the pouch. Arrow overlap is
+reported and requires separate endpoint-fit authorization.
 Private triangle-parts.json maps consolidated triangles to original components.
 """
 import bpy,sys,json,hashlib
@@ -29,4 +30,4 @@ for j in p['jobs']:
 
 allow=p.get('quiver_fit',{}).get('approved_minor_back_overlap',False)
 assert not allow or 0<p['quiver_fit']['additional_inward_metres']<=.02
-assert len(reports)==9 and all(not r['tests'][-1]['arrow_contacts'] and (allow or not r['tests'][-1]['contacts']) for r in reports), 'Unapproved pouch or arrow intersection'
+assert len(reports)==9 and all((not r['tests'][-1]['arrow_contacts'] or allow and p['quiver_fit'].get('approved_minor_arrow_overlap') and p['quiver_fit'].get('endpoint_fit')) and (allow or not r['tests'][-1]['contacts']) for r in reports), 'Unapproved pouch or arrow intersection'
