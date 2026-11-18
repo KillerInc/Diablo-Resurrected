@@ -855,11 +855,14 @@ void DrawDungeon(const Surface &out, const Lightmap &lightmap, Point tilePositio
 	const int lightTableIndex = dLight[tilePosition.x][tilePosition.y];
 
 #ifdef USE_SDL3
+	const bool authoredWall = reincarnated::IsGpuAuthoredTownWall(tilePosition.x, tilePosition.y, dPiece[tilePosition.x][tilePosition.y]);
 	const bool rc2Rock = reincarnated::IsGpuRc2RockCell(tilePosition.x, tilePosition.y, dPiece[tilePosition.x][tilePosition.y]);
-	if (!rc2Rock || !reincarnated::HasGpuRc2RockGround())
+	if (!authoredWall && (!rc2Rock || !reincarnated::HasGpuRc2RockGround()))
 #endif
 		DrawCell(out, lightmap, tilePosition, targetBufferPosition, lightTableIndex);
 #ifdef USE_SDL3
+	if (authoredWall)
+		reincarnated::QueueGpuAuthoredTownWall(tilePosition.x, tilePosition.y, dPiece[tilePosition.x][tilePosition.y], targetBufferPosition.x + out.region.x, targetBufferPosition.y + out.region.y);
 	if (rc2Rock)
 		reincarnated::QueueGpuRc2RockProp(targetBufferPosition.x + out.region.x, targetBufferPosition.y + out.region.y);
 #endif
@@ -1015,6 +1018,13 @@ void DrawDungeon(const Surface &out, const Lightmap &lightmap, Point tilePositio
 		// So delay the rendering until after the next row is being drawn.
 		// This could probably have been better solved by sprites in screen space.
 		if (tilePosition.x > 0 && tilePosition.y > 0 && targetBufferPosition.y > TILE_HEIGHT) {
+#ifdef USE_SDL3
+            if (reincarnated::QueueGpuAuthoredTownFoliage(tilePosition.x - 1, tilePosition.y - 1,
+                    dPiece[tilePosition.x - 1][tilePosition.y - 1],
+                    targetBufferPosition.x + out.region.x,
+                    targetBufferPosition.y - TILE_HEIGHT + out.region.y))
+                return;
+#endif
 			const int8_t bArch = dSpecial[tilePosition.x - 1][tilePosition.y - 1] - 1;
 			if (bArch >= 0)
 				ClxDraw(out, targetBufferPosition + Displacement { 0, -TILE_HEIGHT }, (*pSpecialCels)[bArch]);
@@ -1038,6 +1048,13 @@ void DrawFloor(const Surface &out, const Lightmap &lightmap, Point tilePosition,
 			if (!InDungeonBounds(tilePosition))
 				continue;
 #ifdef USE_SDL3
+			if (reincarnated::IsGpuAuthoredTownWall(tilePosition.x, tilePosition.y, dPiece[tilePosition.x][tilePosition.y])) {
+                // Walkable broken-wall cells still need their native floor triangles.
+                if (IsFloor(tilePosition))
+                    DrawFloorTile(out, lightmap, tilePosition, targetBufferPosition);
+                DrawCell(out, lightmap, tilePosition, targetBufferPosition, dLight[tilePosition.x][tilePosition.y]);
+                continue;
+            }
 			if (reincarnated::IsGpuRc2RockCell(tilePosition.x, tilePosition.y, dPiece[tilePosition.x][tilePosition.y])) {
 				DrawCell(out, lightmap, tilePosition, targetBufferPosition, dLight[tilePosition.x][tilePosition.y]);
 				reincarnated::SetGpuRc2RockGround(targetBufferPosition.x + out.region.x, targetBufferPosition.y + out.region.y);

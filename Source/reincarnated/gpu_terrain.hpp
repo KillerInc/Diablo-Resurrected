@@ -25,6 +25,10 @@ bool GpuTerrainUsesIndexedPresent();
 bool GpuTerrainNeedsCpuCanvas();
 bool GpuTerrainSkipsNativePainting();
 bool IsGpuRc2RockCell(int x, int z, unsigned piece);
+bool IsGpuAuthoredTownWall(int x, int z, unsigned piece);
+void QueueGpuAuthoredTownWall(int x, int z, unsigned piece, int left, int bottom);
+// Returns true when this native delayed canopy has an authored replacement.
+bool QueueGpuAuthoredTownFoliage(int x, int z, unsigned piece, int left, int bottom);
 void SetGpuRc2RockGround(int left, int bottom);
 bool HasGpuRc2RockGround();
 void QueueGpuRc2RockShadow();

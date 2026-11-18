@@ -1,4 +1,5 @@
 #include "gpu_terrain.hpp"
+#include "town_wall_bindings.hpp"
 #ifdef USE_SDL3
 #include "controls/control_mode.hpp"
 #include "engine/light_tables.hpp"
@@ -50,7 +51,10 @@ bool rockPreview = false;
 bool layeredRockPreview = false;
 bool housePreview = false;
 std::map<std::tuple<int, int, unsigned, unsigned>, unsigned> houseBindings;
-std::shared_ptr<GpuSheet> rockLayers;
+std::shared_ptr<GpuSheet> rockLayers, townWallMaterial;
+TownWallBindings townWallBindings, townFoliageBindings, townEnvironmentBindings;
+std::shared_ptr<GpuSheet> townEnvironmentMaterial;
+std::shared_ptr<GpuSheet> townFoliageMaterial;
 std::optional<std::pair<int, int>> rockGround;
 int cellX = -1, cellZ = -1;
 unsigned cellPiece = 0;
@@ -93,6 +97,7 @@ struct Context {
 	const devilution::Lightmap *lightmap;
 	int x, top, height, level;
 	bool directSupported;
+	bool authoredEmpty;
 };
 std::vector<Context> contexts;
 std::map<std::tuple<const uint8_t *, int, int>, DecodedTile> originals;
@@ -224,6 +229,96 @@ void EnsureBuffer(SDL_GPUBuffer *&buffer, unsigned &capacity, unsigned size)
 	}
 	if (!buffer) devilution::ErrSdl();
 }
+bool WarmTownWalls()
+{
+ const char *enabled = SDL_getenv("D1R_GPU_TOWN_WALLS");
+ if ((enabled != nullptr && std::strcmp(enabled, "1") != 0) || !housePreview) return false;
+ AssetBytes metadata, layout, bindings, ground;
+ constexpr auto path = "hd/levels/towndata/tristram-walls-authored.png";
+ if (!GetHdAssetStore().readGpuWithLayout(path, metadata, layout)
+     || !GetHdAssetStore().read("hd/levels/towndata/tristram-walls-authored.bindings", bindings)
+     || !GetHdAssetStore().read("hd/levels/towndata/town-wall-ground.bindings", ground)) return false;
+ std::istringstream header(std::string(metadata.begin(), metadata.end()));
+ std::string magic; unsigned density, columns, rows, width, height, pages;
+ if (!(header >> magic >> density >> columns >> rows >> width >> height >> pages)
+     || magic != "D1R_GPU_SHEET_V1" || density != 4 || !columns || columns > 16384 || rows != 1 || (width != 128 && width != 512) || height < 144 || height > 1024 || !pages || pages > 8) return false;
+ auto sheet = LoadGpuSheet({ path, columns, rows, width });
+ TownWallBindings pending;
+ if (!sheet || sheet->anchorX != int(width / 2) || sheet->anchorY < 96 || sheet->anchorY > int(sheet->height)
+     || !ParseTownWallBindings(std::string_view(reinterpret_cast<const char *>(bindings.data()), bindings.size()), unsigned(sheet->frames.size()), MAXDUNX, MAXDUNY, pending)) return false;
+ // Stage the ground substitutions atomically; a malformed pack retains old art.
+ auto replacements = houseBindings;
+ TownWallBindings covered;
+ std::istringstream input(std::string(ground.begin(), ground.end()));
+ std::string line;
+ if (!std::getline(input, line)) return false;
+ if (!line.empty() && line.back() == '\r') line.pop_back();
+ if (line != "D1R_TOWN_INSTANCE_V1") return false;
+ unsigned count = 0;
+ while (std::getline(input, line)) {
+  std::istringstream row(line); row >> std::ws; if (row.eof()) continue;
+  TownBinding b;
+  if (!(row >> b.x >> b.z >> b.piece >> b.original >> b.replacement)) return false;
+  row >> std::ws;
+  if (!row.eof() || ++count > 65536 || !b.original || b.original > 3584
+      || b.replacement < 3585 || b.replacement > material->frames.size()
+      || pending.count({ b.x, b.z, b.piece }) == 0) return false;
+  const auto key = std::make_tuple(b.x, b.z, b.piece, b.original);
+  replacements[key] = b.replacement - 1;
+  covered[{ b.x, b.z, b.piece }]++;
+ }
+ if (covered.size() != pending.size() || replacements.size() > 65536) return false;
+ // Optional authored canopies retain the native delayed foreground phase.
+ // Load them before committing any suppression, so malformed assets fail closed.
+ TownWallBindings foliage;
+ TownWallBindings environment;
+ std::shared_ptr<GpuSheet> environmentMaterial;
+ AssetBytes environmentBytes;
+ if (GetHdAssetStore().read("hd/levels/towndata/town-environment-authored.bindings", environmentBytes)) {
+  AssetBytes em, el;
+  constexpr auto environmentPath = "hd/levels/towndata/town-environment-authored.png";
+  if (!GetHdAssetStore().readGpuWithLayout(environmentPath, em, el)) return false;
+  std::istringstream eh(std::string(em.begin(), em.end()));
+  unsigned ed, ec, er, ew, eheight, ep; std::string magic;
+  if (!(eh >> magic >> ed >> ec >> er >> ew >> eheight >> ep)
+      || magic != "D1R_GPU_SHEET_V1" || ed != 4 || !ec || ec > 4096
+      || er != 1 || ew != 512 || eheight != 1024 || !ep || ep > 8) return false;
+  environmentMaterial = LoadGpuSheet({environmentPath, ec, er, ew});
+  if (!environmentMaterial || environmentMaterial->anchorX != 256 || environmentMaterial->anchorY != 896
+      || !ParseTownWallBindings(std::string_view(reinterpret_cast<const char *>(environmentBytes.data()), environmentBytes.size()), unsigned(environmentMaterial->frames.size()), MAXDUNX, MAXDUNY, environment)) return false;
+  for (const auto &[key, frame] : environment)
+   if (pending.count(key) == 0) return false;
+ }
+ townEnvironmentBindings = std::move(environment);
+ townEnvironmentMaterial = std::move(environmentMaterial);
+ std::shared_ptr<GpuSheet> foliageMaterial;
+ AssetBytes foliageBytes;
+ if (GetHdAssetStore().read("hd/levels/towndata/town-foliage-authored.bindings", foliageBytes)) {
+  AssetBytes fm, fl;
+  constexpr auto foliagePath = "hd/levels/towndata/town-foliage-authored.png";
+  if (!GetHdAssetStore().readGpuWithLayout(foliagePath, fm, fl)) return false;
+  std::istringstream fh(std::string(fm.begin(), fm.end()));
+  unsigned fd, fc, fr, fw, fheight, fp;
+  std::string magic;
+  if (!(fh >> magic >> fd >> fc >> fr >> fw >> fheight >> fp)
+      || magic != "D1R_GPU_SHEET_V1" || fd != 4 || !fc || fc > 4096
+      || fr != 1 || fw != 512 || fheight != 1024 || !fp || fp > 8) return false;
+  foliageMaterial = LoadGpuSheet({foliagePath, fc, fr, fw});
+  if (!foliageMaterial || foliageMaterial->anchorX != 256 || foliageMaterial->anchorY != 896
+      || !ParseTownWallBindings(std::string_view(reinterpret_cast<const char *>(foliageBytes.data()), foliageBytes.size()), unsigned(foliageMaterial->frames.size()), MAXDUNX, MAXDUNY, foliage)) return false;
+  for (const auto &[key, frame] : foliage)
+   if (pending.count(key) == 0) return false;
+ }
+ townFoliageBindings = std::move(foliage);
+ townFoliageMaterial = std::move(foliageMaterial);
+ houseBindings = std::move(replacements);
+ townWallBindings = std::move(pending);
+ townWallMaterial = std::move(sheet);
+ devilution::Log("GPU_TOWN_WALLS_READY cells={} frames={} own_alpha=1 floor_first=1", townWallBindings.size(), townWallMaterial->frames.size());
+ devilution::Log("GPU_TOWN_ENVIRONMENT_READY objects={} canopy_cells={} canopy_frames={}", townEnvironmentBindings.size(), townFoliageBindings.size(), townFoliageMaterial ? townFoliageMaterial->frames.size() : 0);
+ return true;
+}
+
 bool Warm()
 {
 	if (warmed) return bool(material);
@@ -243,8 +338,8 @@ bool Warm()
 				while (bindings >> std::ws && !bindings.eof()) {
 					if (!(bindings >> binding.x >> binding.z >> binding.piece >> binding.original >> binding.replacement)
 					    || binding.x < 0 || binding.x >= MAXDUNX || binding.z < 0 || binding.z >= MAXDUNY
-				    || binding.original == 0 || binding.original > 3584 || binding.replacement < 3585 || binding.replacement > 7680
-				    || houseBindings.size() >= 4096
+				    || binding.original == 0 || binding.original > 3584 || binding.replacement < 3585 || binding.replacement > 65536
+				    || houseBindings.size() >= 65536
 					    || !houseBindings.emplace(std::make_tuple(binding.x, binding.z, binding.piece, binding.original), binding.replacement - 1).second) {
 						houseBindings.clear();
 						break;
@@ -315,6 +410,19 @@ bool Warm()
 	if (!fence || !SDL_WaitForGPUFences(device, true, &fence, 1)) devilution::ErrSdl();
 	SDL_ReleaseGPUFence(device, fence);
 	SDL_ReleaseGPUTexture(device, pal);
+	if (housePreview && !WarmTownWalls()) {
+        // Scenery suppression and its replacements are a single transaction.
+        // An incomplete environment pack must retain the original town.
+        material.reset();
+        houseBindings.clear();
+        townWallBindings.clear(); townWallMaterial.reset();
+        townEnvironmentBindings.clear(); townEnvironmentMaterial.reset();
+        townFoliageBindings.clear(); townFoliageMaterial.reset();
+        housePreview = false; layeredRockPreview = false;
+        materialPath = "hd/levels/towndata/town.png";
+        warmed = false;
+        return Warm();
+    }
 	devilution::Log("GPU_TERRAIN_READY source={} pages={} cpu_world_paint=0", materialPath, material->pages.size());
 	return true;
 }
@@ -387,6 +495,12 @@ void ReleaseGpuTerrainLevel()
 	housePreview = false;
 	houseBindings.clear();
 	rockLayers.reset();
+	townWallMaterial.reset();
+	townWallBindings.clear();
+	townFoliageBindings.clear();
+	townEnvironmentBindings.clear();
+	townEnvironmentMaterial.reset();
+	townFoliageMaterial.reset();
 	warmed = false;
 	ResetGpuTerrainFrame();
 }
@@ -434,12 +548,21 @@ void RegisterGpuTerrain(const std::byte *cells, std::span<const std::pair<uint16
 	rockPreview = leveltype == DTYPE_TOWN && preview != nullptr && std::strcmp(preview, "1") == 0;
 	layeredRockPreview = leveltype == DTYPE_TOWN && preview != nullptr && std::strcmp(preview, "2") == 0;
 	const char *house = SDL_getenv("D1R_HD_RC2_HOUSE_TEST");
-	housePreview = leveltype == DTYPE_TOWN && house != nullptr && std::strcmp(house, "1") == 0;
+	AssetBytes installedTownPass;
+	const bool automaticTownPass = leveltype == DTYPE_TOWN && house == nullptr && !rockPreview && !layeredRockPreview
+	    && GetHdAssetStore().read("hd/levels/towndata/tristram-walls-authored.bindings", installedTownPass);
+	housePreview = leveltype == DTYPE_TOWN && (automaticTownPass || (house != nullptr && std::strcmp(house, "1") == 0));
 	houseBindings.clear();
 	if (housePreview) {
 		rockPreview = false;
 	}
 	rockLayers.reset();
+	townWallMaterial.reset();
+	townWallBindings.clear();
+	townFoliageBindings.clear();
+	townEnvironmentBindings.clear();
+	townEnvironmentMaterial.reset();
+	townFoliageMaterial.reset();
 	if (rockPreview)
 		materialPath = "hd/levels/towndata/town-rc2-rock.png";
 	if (layeredRockPreview)
@@ -520,16 +643,16 @@ bool IsGpuRc2RockCell(int x, int z, unsigned piece)
 void SetGpuRc2RockGround(int left, int bottom) { rockGround.emplace(left, bottom); }
 bool HasGpuRc2RockGround() { return rockGround.has_value(); }
 
-static void QueueRockLayer(unsigned index, int left, int bottom)
+static void QueueTerrainProp(const std::shared_ptr<GpuSheet> &sheet, unsigned index, int left, int bottom, int anchorX, int anchorY)
 {
-	const auto &frame = rockLayers->frames[index];
+	const auto &frame = sheet->frames[index];
 	if (frame.w == 0 || frame.h == 0) return;
-	const float scale = float(zoom) / rockLayers->density;
+	const float scale = float(zoom) / sheet->density;
 	GpuSpriteDraw draw;
-	draw.sheet = rockLayers;
+	draw.sheet = sheet;
 	draw.frame = frame;
-	draw.x = float((left - 56) * zoom + offsetX) + float(frame.cropX) * scale;
-	draw.y = float((bottom - 96) * zoom) + float(frame.cropY) * scale;
+	draw.x = float((left - anchorX) * zoom + offsetX) + float(frame.cropX) * scale;
+	draw.y = float((bottom - anchorY) * zoom) + float(frame.cropY) * scale;
 	draw.w = float(frame.w) * scale;
 	draw.h = float(frame.h) * scale;
 	draw.maskX = std::max(int(std::floor(draw.x)), clip.x);
@@ -553,6 +676,35 @@ static void QueueRockLayer(unsigned index, int left, int bottom)
 		}
 	}
 	QueueGpuSprite(std::move(draw));
+}
+
+static void QueueRockLayer(unsigned index, int left, int bottom)
+{
+ QueueTerrainProp(rockLayers, index, left, bottom, 56, 96);
+}
+
+bool IsGpuAuthoredTownWall(int x, int z, unsigned piece)
+{
+ return active && !nativeCapture && !nativeOnly && townWallMaterial && townWallBindings.count({ x, z, piece }) != 0;
+}
+void QueueGpuAuthoredTownWall(int x, int z, unsigned piece, int left, int bottom)
+{
+ if (!IsGpuAuthoredTownWall(x, z, piece)) return;
+ const auto environment = townEnvironmentBindings.find({x,z,piece});
+ if (townEnvironmentMaterial && environment != townEnvironmentBindings.end())
+  QueueTerrainProp(townEnvironmentMaterial, environment->second, left, bottom, 224, 911);
+ // The authoring canvas cell anchor is (left + 32, bottom - 15).
+ // Its canonical sprite anchor is (64, 96) logical pixels.
+ QueueTerrainProp(townWallMaterial, townWallBindings.at({ x, z, piece }), left, bottom, int(townWallMaterial->anchorX) - 32, int(townWallMaterial->anchorY) + 15);
+}
+
+bool QueueGpuAuthoredTownFoliage(int x, int z, unsigned piece, int left, int bottom)
+{
+ if (!active || nativeCapture || nativeOnly || !townFoliageMaterial) return false;
+ const auto found = townFoliageBindings.find({x,z,piece});
+ if (found == townFoliageBindings.end()) return false;
+ QueueTerrainProp(townFoliageMaterial, found->second, left, bottom, 224, 911);
+ return true;
 }
 
 void QueueGpuRc2RockShadow()
@@ -584,10 +736,12 @@ uint16_t EnterGpuTerrainTile(const uint8_t *source, int x, int bottom, devilutio
 	if (found == sources.end()) return previous;
 	const auto &info = found->second;
 	unsigned frameIndex = info.frame;
+	bool authoredReplacement = false;
 	if (housePreview) {
 		const auto binding = houseBindings.find({ cellX, cellZ, cellPiece, info.frame + 1 });
 		if (binding != houseBindings.end() && binding->second < material->frames.size()) {
 			frameIndex = binding->second;
+			authoredReplacement = true;
 			static bool logged = false;
 			if (!logged) {
 				logged = true;
@@ -677,7 +831,7 @@ uint16_t EnterGpuTerrainTile(const uint8_t *source, int x, int bottom, devilutio
 				}
 	} else
 		level = -1;
-	contexts.push_back({ &it->second, &lightmap, x, bottom - height + 1, height, level, supported && lightmap.getLightTable(0) == devilution::LightTables[0].data() });
+	contexts.push_back({ &it->second, &lightmap, x, bottom - height + 1, height, level, supported && lightmap.getLightTable(0) == devilution::LightTables[0].data(), authoredReplacement && (frame.w == 0 || frame.h == 0) });
 	current = uint16_t(commands.size());
 	return previous;
 }
@@ -750,8 +904,12 @@ bool GpuTerrainNativeCaptureActive() { return nativeCapture; }
 bool SetGpuTerrainNativeCapture(bool value) { return SetGpuTerrainNativeCaptureInternal(value); }
 bool QueueGpuTerrainTile(const devilution::Surface &out, devilution::MaskType mask, const uint8_t *table)
 {
-	if (!active || !directTiles || nativeCapture || decoding || !current || out.surface != devilution::PalSurface) return false;
+	if (!active || nativeCapture || decoding || !current || out.surface != devilution::PalSurface) return false;
 	const auto &context = contexts[current - 1];
+	// Empty authored cells remove the old scenery without painting a native
+	// silhouette or erasing already queued actors, including the scalar path.
+	if (context.authoredEmpty) return true;
+	if (!directTiles) return false;
 	if (!context.directSupported) return false;
 	const int y0 = std::max({ context.top, out.region.y, 0 }), y1 = std::min({ context.top + context.height, out.region.y + out.region.h, nativeH });
 	const int x0 = std::max({ context.x, out.region.x, 0 }), x1 = std::min({ context.x + 32, out.region.x + out.region.w, nativeW });
