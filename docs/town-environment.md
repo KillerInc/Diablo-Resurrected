@@ -10,8 +10,10 @@ The optional compiled environment has three foreground components:
   terrain must draw before actors.
 - `town-environment-authored` draws complete rocks, stumps, fencing and scenery
   before the building card at that cell. It uses its own alpha silhouette.
-- `town-foliage-authored` draws complete canopies in the existing delayed town
-  foreground phase. Empty entries suppress the old fragmented leaves.
+- `town-foliage-authored` draws complete trees at their ground root, before
+  actors in that cell. The delayed native canopy hook only suppresses the old
+  fragmented leaves. Applying that delay to an entire tree incorrectly covers
+  characters and objects standing in front of its trunk.
 
 All three binding tables use `D1R_AUTHORED_TOWN_WALLS_V1`, followed by
 `x z native-piece zero-based-frame`. Bindings match the native piece as well as
@@ -25,6 +27,15 @@ while retaining the existing eight texture pages per terrain material. Empty
 authored terrain frames suppress native painting and coverage; they must not
 fall back to the removed native silhouette. This also applies when direct tile
 commands are disabled.
+
+The game randomizes its first sixteen grass pieces. The optional
+`town-ground-variants.bindings` table starts with
+`D1R_TOWN_GROUND_VARIANTS_V1`, followed by `x z left-frame right-frame`, with
+one-based replacement frames. It chooses the canonical ground for the cell
+regardless of which interchangeable native grass variant was generated. This
+selection is limited to pieces 0–15 and their corresponding two native frames;
+other scenery and quest-state pieces retain their exact bindings. The parser
+rejects malformed, duplicate, out-of-bounds and out-of-range entries atomically.
 
 Environment and canopy sheets use density 4, logical dimensions 512 by 1024,
 and anchor 256,896. Building sheets retain the earlier 128 by 1024 format. The

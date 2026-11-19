@@ -1019,10 +1019,8 @@ void DrawDungeon(const Surface &out, const Lightmap &lightmap, Point tilePositio
 		// This could probably have been better solved by sprites in screen space.
 		if (tilePosition.x > 0 && tilePosition.y > 0 && targetBufferPosition.y > TILE_HEIGHT) {
 #ifdef USE_SDL3
-            if (reincarnated::QueueGpuAuthoredTownFoliage(tilePosition.x - 1, tilePosition.y - 1,
-                    dPiece[tilePosition.x - 1][tilePosition.y - 1],
-                    targetBufferPosition.x + out.region.x,
-                    targetBufferPosition.y - TILE_HEIGHT + out.region.y))
+            if (reincarnated::IsGpuAuthoredTownFoliage(tilePosition.x - 1, tilePosition.y - 1,
+                    dPiece[tilePosition.x - 1][tilePosition.y - 1]))
                 return;
 #endif
 			const int8_t bArch = dSpecial[tilePosition.x - 1][tilePosition.y - 1] - 1;
