@@ -10,6 +10,7 @@
 #include "reincarnated/gpu_presenter.hpp"
 #include "reincarnated/gpu_sprites.hpp"
 #include "reincarnated/gpu_terrain.hpp"
+#include "reincarnated/town_light_masks.hpp"
 #include "reincarnated/hd_renderer.hpp"
 #include "reincarnated/raster_bridge.hpp"
 #include "utils/display.h"
@@ -34,8 +35,11 @@ static void Check(bool ok, const char *what)
 int main(int argc, char **argv)
 {
 	Check(SDL_Init(SDL_INIT_VIDEO), "video");
-	const bool direct = argc < 2 || std::strcmp(argv[1], "--legacy") != 0;
-	const bool spanPath = argc < 2 || std::strcmp(argv[1], "--pixel-grid") != 0;
+	const bool direct = argc < 2 || std::strstr(argv[1], "legacy") == nullptr;
+	const bool spanPath = argc < 2 || std::strstr(argv[1], "pixel-grid") == nullptr;
+	const bool lightPack = argc > 1 && std::strstr(argv[1], "lights") != nullptr;
+	const bool malformedLight = argc > 1 && std::strcmp(argv[1], "--bad-lights") == 0;
+	const bool lightEnabled = lightPack && !malformedLight;
 	SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "D1R_GPU_TERRAIN_SPANS", spanPath ? "1" : "0", true);
 	SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "D1R_GPU_TILE_COMMANDS", direct ? "1" : "0", true);
 	SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "D1R_GPU_INDEXED_PRESENT", direct ? "1" : "0", true);
@@ -64,6 +68,16 @@ int main(int argc, char **argv)
 	{
 		std::ofstream f(root / "hd/sprites.gpus");
 		f << "D1R_GPU_INDEX_V1\nDEFAULTS 4 2 32 32\nSHEET levels/towndata/town.png 1 1 * * * *\ntown.p0.bc7 128 128\n0 0 0 128 128 0 0\n0 0 0 128 128 0 0\n";
+		if (lightPack) f << "SHEET levels/towndata/town-light-masks.png 1 1 4 1 4 4\nlight.p0.bc7 16 16\n0 0 0 16 16 0 0\n";
+	}
+	if (lightPack) {
+		const unsigned char maskBlock[] = { 225,255,255,255,255,255,255,255,255,255,47,41,73,146,36,73 };
+		std::ofstream page(root / "hd/levels/towndata/light.p0.bc7", std::ios::binary);
+		uint32_t dimensions[] = { 16, 16 };
+		page.write(reinterpret_cast<char *>(dimensions), 8);
+		for (int i = 0; i < 16; ++i) page.write(reinterpret_cast<const char *>(maskBlock), 16);
+		std::ofstream binding(root / "hd/levels/towndata/town-light-masks.bindings");
+		binding << "D1R_TOWN_LIGHT_MASKS_V1\n" << (malformedLight ? "1" : "0") << " 32 32 1 1 .5 0\n";
 	}
 	const auto previous = std::filesystem::current_path();
 	std::filesystem::current_path(root);
@@ -121,6 +135,7 @@ int main(int argc, char **argv)
 			SDL_FillSurfaceRect(pal, nullptr, 0);
 			BeginHdWorldFrame(zoom, 0, 0, 128, 100);
 			Check(GpuTerrainActive(), "terrain active");
+			if (lightPack) SetGpuTownLightView(0, 0, 3552, 31); // Canvas origin (0,0).
 			RenderTileFrame(Surface(pal), light, { 8, 39 }, TileType::Square, reinterpret_cast<const uint8_t *>(cel.data() + 16), 32, MaskType::Solid, LightTables[0].data());
 			Check(*Surface(pal).at(10, 10) == (direct ? 0 : 1), "HD terrain bypasses indexed painting");
 			RenderTileFrame(Surface(pal), dim, { 16, 47 }, TileType::Square, reinterpret_cast<const uint8_t *>(cel.data() + 16), 32, MaskType::Transparent, LightTables[1].data());
@@ -167,7 +182,8 @@ int main(int argc, char **argv)
 			Check(SDL_ReadSurfacePixel(image, 25, 225, &ur, &ug, &ub, &ua) && ur == 0 && ug == 0 && ub == 200, "GPU palette expansion outside viewport");
 			++expectedCaptures;
 			auto expect = [&](int x, int y, int r, int g, int b) {Uint8 rr,gg,bb,aa;Check(SDL_ReadSurfacePixel(image,x*zoom*2+1,y*zoom*2+1,&rr,&gg,&bb,&aa),"pixel");if(std::abs(int(rr)-r)>3||std::abs(int(gg)-g)>3||std::abs(int(bb)-b)>3){std::fprintf(stderr,"zoom %d pixel %d,%d got %d,%d,%d expected %d,%d,%d\n",zoom,x,y,rr,gg,bb,r,g,b);Check(false,"terrain color");} };
-			expect(10, 10, 120, 60, 20);
+			auto lit = [](int channel, float gain) { return int(std::round(255 * LinearLightToSrgb(SrgbToLinearLight(channel / 255.0f) * gain))); };
+			expect(10, 10, lightEnabled ? lit(120, 2) : 120, lightEnabled ? lit(60, 1.5f) : 60, 20);
 			expect(12, 12, 60, 130, 10);
 			expect(20, 20, 0, 0, 200);
 			expect(21, 21, 10, 20, 30);
@@ -210,7 +226,7 @@ int main(int argc, char **argv)
 	Check(!GpuTerrainActive(), "virtual gamepad keeps compatible CPU canvas");
 	ControlMode = ControlTypes::KeyboardAndMouse;
 
-	Check(GetGpuSpriteStats().uploads == 1, "F10 retains terrain page");
+	Check(GetGpuSpriteStats().uploads == (lightPack ? 2 : 1), "F10 retains terrain and optional light pages");
 	{
 		GpuTerrainNativeCaptureScope capture;
 		SDL_FillSurfaceRect(pal, nullptr, 0);

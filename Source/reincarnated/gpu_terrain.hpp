@@ -34,6 +34,8 @@ bool HasGpuRc2RockGround();
 void QueueGpuRc2RockShadow();
 void QueueGpuRc2RockProp(int left, int bottom);
 void SetGpuTerrainCell(int x, int z, unsigned piece);
+// Register the current native floor projection without changing occupancy.
+void SetGpuTownLightView(int x, int z, int left, int bottom);
 class GpuTerrainCellScope {
 public:
 	GpuTerrainCellScope(int x, int z, unsigned piece) { SetGpuTerrainCell(x, z, piece); }

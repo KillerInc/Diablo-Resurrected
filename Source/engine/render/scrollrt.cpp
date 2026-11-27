@@ -741,6 +741,7 @@ void DrawFloorTile(const Surface &out, const Lightmap &lightmap, Point tilePosit
 {
 #ifdef USE_SDL3
 	const reincarnated::GpuTerrainCellScope gpuCell(tilePosition.x, tilePosition.y, dPiece[tilePosition.x][tilePosition.y]);
+    reincarnated::SetGpuTownLightView(tilePosition.x, tilePosition.y, targetBufferPosition.x + out.region.x, targetBufferPosition.y + out.region.y);
     const bool hdFloor = reincarnated::QueueHdTile(static_cast<int>(leveltype), dPiece[tilePosition.x][tilePosition.y],
         targetBufferPosition.x, targetBufferPosition.y, TILE_WIDTH, TILE_HEIGHT, *GetOptions().Graphics.zoom ? 2 : 1);
     reincarnated::ClassicSpriteScope floorScope(hdFloor);

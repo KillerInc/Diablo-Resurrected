@@ -13,14 +13,16 @@ Texture2D<float4> palette:register(t11,space2);
 Texture2D<float4> ui:register(t12,space2);
 // SDL D3D12 storage descriptors are raw SRVs: use byte-addressed loads.
 Texture2D<float> classicImage:register(t13,space2);
-ByteAddressBuffer nearestIndex:register(t14,space2);
-ByteAddressBuffer commands:register(t15,space2);
-ByteAddressBuffer nodes:register(t16,space2);
-ByteAddressBuffer rasterSpans:register(t17,space2);
-ByteAddressBuffer spanLinks:register(t18,space2);
-ByteAddressBuffer spanBytes:register(t19,space2);
+ByteAddressBuffer nearestIndex:register(t15,space2);
+ByteAddressBuffer commands:register(t16,space2);
+ByteAddressBuffer nodes:register(t17,space2);
+ByteAddressBuffer rasterSpans:register(t18,space2);
+ByteAddressBuffer spanLinks:register(t19,space2);
+ByteAddressBuffer spanBytes:register(t20,space2);
+Texture2D<float4> lightAtlas:register(t14,space2);
+ByteAddressBuffer groundLights:register(t21,space2);
 SamplerState pointSampler:register(s0,space2);
-cbuffer Frame:register(b0,space3) {float4 mapping;float4 clipping;float4 options;};
+cbuffer Frame:register(b0,space3) {float4 mapping;float4 clipping;float4 options;float4 lightView;};
 float4 SampleAtlas(uint page,float2 uv) {
     switch(page){
     case 0:return atlas0.SampleLevel(pointSampler,uv,0);
@@ -70,6 +72,21 @@ float3 ResolveSpans(int2 cell,float2 nativePosition) {
     }
     return floor(Lit(0,0,nativePosition)*weight+additions)/255;
 }
+float3 DecodeLightSrgb(float3 v){return lerp(v/12.92,pow((v+.055)/1.055,2.4),step(.04045,v));}
+float3 EncodeLightSrgb(float3 v){return lerp(v*12.92,1.055*pow(max(v,0),1.0/2.4)-.055,step(.0031308,v));}
+float3 ApplyGroundLights(float3 colour,float2 nativePosition){
+ if(lightView.z==0)return colour;
+ float2 canvas=nativePosition*4+lightView.xy;float3 irradiance=0;
+ [loop]for(uint i=0;i<(uint)lightView.z;++i){
+  uint offset=i*48;float4 box=asfloat(groundLights.Load4(offset));
+  float2 local=canvas-box.xy;if(any(local<0)||any(local>=box.zw))continue;
+  float4 atlas=asfloat(groundLights.Load4(offset+16));
+  float alpha=lightAtlas.SampleLevel(pointSampler,(atlas.xy+local+.5)/atlas.zw,0).a;
+  irradiance+=asfloat(groundLights.Load4(offset+32)).rgb*alpha;
+ }
+ if(all(irradiance==0))return colour;
+ return saturate(EncodeLightSrgb(DecodeLightSrgb(colour)*(1+irradiance)));
+}
 float4 main(float4 position:SV_Position,float2 uv:TEXCOORD0,float2 logical:TEXCOORD1):SV_Target0 {
     if(any(logical<clipping.xy)||any(logical>=clipping.xy+clipping.zw)){
         if(options.x!=0){uint color=(uint)round(classicImage.Load(int3(int2(floor(logical)),0))*255);return float4(palette.Load(int3(color,17,0)).rgb,1);}
@@ -79,7 +96,7 @@ float4 main(float4 position:SV_Position,float2 uv:TEXCOORD0,float2 logical:TEXCO
     int2 cell=int2(floor(nativePosition));
     if(any(cell<0)||any(cell>=int2(mapping.xy)))discard;
     if(options.y!=0){
-        float3 color=ResolveSpans(cell,nativePosition);
+        float3 color=ApplyGroundLights(ResolveSpans(cell,nativePosition),nativePosition);
         if(options.z==0)return float4(color,1);
         float4 overlay=ui.Load(int3(int2(floor(logical)),0));
         return float4(color*overlay.a+overlay.rgb,1);
@@ -91,7 +108,7 @@ float4 main(float4 position:SV_Position,float2 uv:TEXCOORD0,float2 logical:TEXCO
     // 50% blends; floor is applied after accumulating the integer numerator.
     float weight=1;float3 additions=0;
     [loop] while(node!=0){uint4 item=nodes.Load4(node*16);weight*=0.5;additions+=Lit(item.y,item.z,nativePosition)*weight;node=item.x;}
-    float3 color=floor(Lit(owner,index,nativePosition)*weight+additions)/255;
+    float3 color=ApplyGroundLights(floor(Lit(owner,index,nativePosition)*weight+additions)/255,nativePosition);
     if(options.z==0)return float4(color,1);
     float4 overlay=ui.Load(int3(int2(floor(logical)),0));
     return float4(color*overlay.a+overlay.rgb,1);

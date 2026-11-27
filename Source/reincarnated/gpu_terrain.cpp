@@ -1,6 +1,7 @@
 #include "gpu_terrain.hpp"
 #include "town_wall_bindings.hpp"
 #include "town_ground_variants.hpp"
+#include "town_light_masks.hpp"
 #ifdef USE_SDL3
 #include "controls/control_mode.hpp"
 #include "engine/light_tables.hpp"
@@ -57,6 +58,21 @@ std::shared_ptr<GpuSheet> rockLayers, townWallMaterial;
 TownWallBindings townWallBindings, townFoliageBindings, townEnvironmentBindings;
 std::shared_ptr<GpuSheet> townEnvironmentMaterial;
 std::shared_ptr<GpuSheet> townFoliageMaterial;
+struct GroundLightCommand {
+	std::array<float, 4> rectangle, atlas, radiance;
+};
+static_assert(sizeof(GroundLightCommand) == 48);
+std::shared_ptr<GpuSheet> townLightMaterial;
+std::vector<GroundLightCommand> townLightCommands;
+SDL_GPUBuffer *townLightBuffer = nullptr;
+unsigned townLightCapacity = 0;
+bool townLightDirty = false, townLightView = false;
+float townLightOriginX = 0, townLightOriginY = 0;
+bool TownLightsRequested()
+{
+	const char *value = SDL_getenv("D1R_GPU_TOWN_LIGHTS");
+	return !value || std::strcmp(value, "0") != 0;
+}
 std::optional<std::pair<int, int>> rockGround;
 int cellX = -1, cellZ = -1;
 unsigned cellPiece = 0;
@@ -329,6 +345,50 @@ bool WarmTownWalls()
  return true;
 }
 
+void WarmTownLights()
+{
+	townLightMaterial.reset();
+	if (devilution::leveltype != devilution::DTYPE_TOWN || !TownLightsRequested()) return;
+	AssetBytes bindings, bytes, layout;
+	if (!GetHdAssetStore().read("hd/levels/towndata/town-light-masks.bindings", bindings)) return;
+	constexpr auto path = "hd/levels/towndata/town-light-masks.png";
+	auto invalid = []() { devilution::Log("GPU_TOWN_LIGHTS_DISABLED invalid optional light mask pack"); };
+	if (!GetHdAssetStore().readGpuWithLayout(path, bytes, layout)) {
+		invalid();
+		return;
+	}
+	std::istringstream input(std::string(bytes.begin(), bytes.end()));
+	std::string magic;
+	unsigned density, columns, rows, width, height, pages;
+	if (!(input >> magic >> density >> columns >> rows >> width >> height >> pages) || magic != "D1R_GPU_SHEET_V1"
+	    || density != 4 || !columns || columns > MaxTownLightMasks || rows != 1 || !width || width > 4096
+	    || !height || height > 4096 || pages != 1) {
+		invalid();
+		return;
+	}
+	auto sheet = LoadGpuSheet({ path, columns, rows, width });
+	std::vector<TownLightMask> masks;
+	if (!sheet || sheet->pages.size() != 1 || !ParseTownLightMasks(std::string_view(reinterpret_cast<const char *>(bindings.data()), bindings.size()), unsigned(sheet->frames.size()), masks)) {
+		invalid();
+		return;
+	}
+	std::vector<GroundLightCommand> commands;
+	for (const auto &light : masks) {
+		const auto &frame = sheet->frames[light.frame];
+		if (frame.page != 0 || !frame.w || !frame.h) {
+			invalid();
+			return;
+		}
+		commands.push_back({ { float(light.x) + frame.cropX, float(light.y) + frame.cropY, float(frame.w), float(frame.h) },
+		    { float(frame.x), float(frame.y), float(sheet->pages[0].width), float(sheet->pages[0].height) },
+		    { light.tint[0] * light.strength, light.tint[1] * light.strength, light.tint[2] * light.strength, 0 } });
+	}
+	const bool changed = commands.size() != townLightCommands.size() || (!commands.empty() && std::memcmp(commands.data(), townLightCommands.data(), commands.size() * sizeof(GroundLightCommand)) != 0);
+	townLightCommands = std::move(commands);
+	townLightDirty = townLightDirty || changed || !townLightBuffer;
+	townLightMaterial = std::move(sheet);
+	devilution::Log("GPU_TOWN_LIGHTS_READY masks={} linear_material_response=1 static_frames=1", townLightCommands.size());
+}
 bool Warm()
 {
 	if (warmed) return bool(material);
@@ -431,12 +491,15 @@ bool Warm()
         townGroundVariants.clear();
         townWallBindings.clear(); townWallMaterial.reset();
         townEnvironmentBindings.clear(); townEnvironmentMaterial.reset();
-        townFoliageBindings.clear(); townFoliageMaterial.reset();
-        housePreview = false; layeredRockPreview = false;
+		townFoliageBindings.clear();
+		townFoliageMaterial.reset();
+		townLightMaterial.reset();
+		housePreview = false; layeredRockPreview = false;
         materialPath = "hd/levels/towndata/town.png";
         warmed = false;
         return Warm();
     }
+	WarmTownLights();
 	devilution::Log("GPU_TERRAIN_READY source={} pages={} cpu_world_paint=0", materialPath, material->pages.size());
 	return true;
 }
@@ -465,8 +528,8 @@ void InitializeGpuTerrain(SDL_GPUDevice *target)
 	sh.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
 	sh.code = TerrainFrag;
 	sh.code_size = sizeof(TerrainFrag);
-	sh.num_samplers = 14;
-	sh.num_storage_buffers = 6;
+	sh.num_samplers = 15;
+	sh.num_storage_buffers = 7;
 	auto *frag = SDL_CreateGPUShader(device, &sh);
 	if (vert && frag) {
 		SDL_GPUColorTargetDescription color {};
@@ -516,6 +579,7 @@ void ReleaseGpuTerrainLevel()
 	townEnvironmentBindings.clear();
 	townEnvironmentMaterial.reset();
 	townFoliageMaterial.reset();
+	townLightMaterial.reset();
 	warmed = false;
 	ResetGpuTerrainFrame();
 }
@@ -524,8 +588,12 @@ void DestroyGpuTerrain()
 	ReleaseGpuTerrainLevel();
 	for (auto *texture : { ownerTexture, indexTexture, headTexture, paletteTexture, uiTexture, classicTexture })
 		if (texture) SDL_ReleaseGPUTexture(device, texture);
-	for (auto *buffer : { nearest, commandBuffer, nodeBuffer, spanBuffer, linkBuffer, byteBuffer })
+	for (auto *buffer : { nearest, commandBuffer, nodeBuffer, spanBuffer, linkBuffer, byteBuffer, townLightBuffer })
 		if (buffer) SDL_ReleaseGPUBuffer(device, buffer);
+	townLightBuffer = nullptr;
+	townLightCapacity = 0;
+	townLightCommands.clear();
+	townLightDirty = false;
 	if (staging) SDL_ReleaseGPUTransferBuffer(device, staging);
 	if (pipeline) SDL_ReleaseGPUGraphicsPipeline(device, pipeline);
 	if (nearestPipeline) SDL_ReleaseGPUComputePipeline(device, nearestPipeline);
@@ -579,6 +647,7 @@ void RegisterGpuTerrain(const std::byte *cells, std::span<const std::pair<uint16
 	townEnvironmentBindings.clear();
 	townEnvironmentMaterial.reset();
 	townFoliageMaterial.reset();
+	townLightMaterial.reset();
 	if (rockPreview)
 		materialPath = "hd/levels/towndata/town-rc2-rock.png";
 	if (layeredRockPreview)
@@ -636,6 +705,7 @@ bool BeginGpuTerrainFrame(int scale, int offset, int clipX, int clipWidth, int c
 void EndGpuTerrainFrame() { ready = active; }
 void ResetGpuTerrainFrame()
 {
+	townLightView = false;
 	rockGround.reset();
 	active = ready = false;
 	current = 0;
@@ -742,6 +812,14 @@ void QueueGpuRc2RockProp(int left, int bottom)
 		logged = true;
 		devilution::Log("HD_RC2_ROCK_PROP independent_ground={} cell=(76, 77)", HasGpuRc2RockGround());
 	}
+}
+void SetGpuTownLightView(int x, int z, int left, int bottom)
+{
+	if (!active || devilution::leveltype != devilution::DTYPE_TOWN || x < 0 || z < 0) return;
+	// Same native projection used by authored scenery, at density four.
+	townLightOriginX = float(128 * (x - z) + 14336 - 4 * (left + 32));
+	townLightOriginY = float(64 * (x + z) + 64 - 4 * (bottom - 15));
+	townLightView = true;
 }
 void SetGpuTerrainCell(int x, int z, unsigned piece)
 {
@@ -1090,6 +1168,8 @@ void RenderGpuTerrain(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, SDL_Sur
 	const unsigned spanSize = unsigned(std::max<size_t>(1, rasterSpans.size()) * sizeof(RasterSpan));
 	const unsigned linkSize = unsigned(std::max<size_t>(1, spanLinks.size()) * sizeof(SpanLink));
 	const unsigned byteSize = unsigned(std::max<size_t>(4, spanBytes.size()));
+	const unsigned lightSize = unsigned(std::max<size_t>(1, townLightCommands.size()) * sizeof(GroundLightCommand));
+	EnsureBuffer(townLightBuffer, townLightCapacity, lightSize);
 	EnsureBuffer(spanBuffer, spanCapacity, spanSize);
 	EnsureBuffer(linkBuffer, linkCapacity, linkSize);
 	EnsureBuffer(byteBuffer, byteCapacity, byteSize);
@@ -1116,7 +1196,8 @@ void RenderGpuTerrain(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, SDL_Sur
 	const unsigned commandOffset = total, nodeOffset = (commandOffset + commandBytes + 255) & ~255U;
 	const unsigned spanOffset = (nodeOffset + nodeBytes + 255) & ~255U;
 	const unsigned linkOffset = (spanOffset + spanSize + 255) & ~255U, byteOffset = (linkOffset + linkSize + 255) & ~255U;
-	auto *mapped = static_cast<uint8_t *>(Map(byteOffset + byteSize));
+	const unsigned lightOffset = (byteOffset + byteSize + 255) & ~255U;
+	auto *mapped = static_cast<uint8_t *>(Map(lightOffset + (townLightDirty ? lightSize : 0)));
 	for (const auto &image : images) {
 		const unsigned pitch = (image.w * image.bytes + 255) & ~255U;
 		for (unsigned y = 0; y < image.h; ++y)
@@ -1130,6 +1211,10 @@ void RenderGpuTerrain(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, SDL_Sur
 	if (!rasterSpans.empty()) std::memcpy(mapped + spanOffset, rasterSpans.data(), rasterSpans.size() * sizeof(RasterSpan));
 	if (!spanLinks.empty()) std::memcpy(mapped + linkOffset, spanLinks.data(), spanLinks.size() * sizeof(SpanLink));
 	if (!spanBytes.empty()) std::memcpy(mapped + byteOffset, spanBytes.data(), spanBytes.size());
+	if (townLightDirty) {
+		std::memset(mapped + lightOffset, 0, lightSize);
+		if (!townLightCommands.empty()) std::memcpy(mapped + lightOffset, townLightCommands.data(), townLightCommands.size() * sizeof(GroundLightCommand));
+	}
 	SDL_UnmapGPUTransferBuffer(device, staging);
 	auto *copy = SDL_BeginGPUCopyPass(cmd);
 	for (const auto &image : images) {
@@ -1154,6 +1239,12 @@ void RenderGpuTerrain(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, SDL_Sur
 	SDL_UploadToGPUBuffer(copy, &spanSrc, &spanDst, true);
 	SDL_UploadToGPUBuffer(copy, &linkSrc, &linkDst, true);
 	SDL_UploadToGPUBuffer(copy, &byteSrc, &byteDst, true);
+	if (townLightDirty) {
+		SDL_GPUTransferBufferLocation source { staging, lightOffset };
+		SDL_GPUBufferRegion destination { townLightBuffer, 0, lightSize };
+		SDL_UploadToGPUBuffer(copy, &source, &destination, true);
+		townLightDirty = false;
+	}
 	SDL_EndGPUCopyPass(copy);
 	SDL_GPUColorTargetInfo color {};
 	color.texture = target;
@@ -1163,7 +1254,7 @@ void RenderGpuTerrain(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, SDL_Sur
 	SDL_BindGPUGraphicsPipeline(pass, pipeline);
 	SDL_GPUViewport viewport { 0, 0, float(pixelWidth), float(pixelHeight), 0, 1 };
 	SDL_SetGPUViewport(pass, &viewport);
-	SDL_GPUTextureSamplerBinding bindings[14];
+	SDL_GPUTextureSamplerBinding bindings[15];
 	for (unsigned i = 0; i < 8; ++i)
 		bindings[i] = { material->pages[std::min(i, unsigned(material->pages.size() - 1))].texture, sampler };
 	bindings[8] = { ownerTexture, sampler };
@@ -1172,11 +1263,13 @@ void RenderGpuTerrain(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, SDL_Sur
 	bindings[11] = { paletteTexture, sampler };
 	bindings[12] = { uiTexture, sampler };
 	bindings[13] = { indexedPresent ? classicTexture : indexTexture, sampler };
-	SDL_BindGPUFragmentSamplers(pass, 0, bindings, 14);
-	SDL_GPUBuffer *buffers[] { nearest, commandBuffer, nodeBuffer, spanBuffer, linkBuffer, byteBuffer };
-	SDL_BindGPUFragmentStorageBuffers(pass, 0, buffers, 6);
+	bindings[14] = { townLightMaterial ? townLightMaterial->pages[0].texture : material->pages[0].texture, sampler };
+	SDL_BindGPUFragmentSamplers(pass, 0, bindings, 15);
+	SDL_GPUBuffer *buffers[] { nearest, commandBuffer, nodeBuffer, spanBuffer, linkBuffer, byteBuffer, townLightBuffer };
+	SDL_BindGPUFragmentStorageBuffers(pass, 0, buffers, 7);
 	const float vertex[] { 0, 0, float(width), float(height), 0, 0, 1, 1, float(width), float(height), 0, 0 };
-	const float fragment[] { float(nativeW), float(nativeH), float(zoom), float(offsetX), float(clip.x), float(clip.y), float(clip.w), float(clip.h), indexedPresent ? 1.0f : 0.0f, gpuSpans ? 1.0f : 0.0f, HasHdUiRaster() ? 1.0f : 0.0f, 0 };
+	const float fragment[] { float(nativeW), float(nativeH), float(zoom), float(offsetX), float(clip.x), float(clip.y), float(clip.w), float(clip.h), indexedPresent ? 1.0f : 0.0f, gpuSpans ? 1.0f : 0.0f, HasHdUiRaster() ? 1.0f : 0.0f, 0,
+		townLightOriginX, townLightOriginY, (townLightMaterial && townLightView && !nativeOnly && !nativeCapture && TownLightsRequested()) ? float(townLightCommands.size()) : 0.0f, 0 };
 	SDL_PushGPUVertexUniformData(cmd, 0, vertex, sizeof(vertex));
 	SDL_PushGPUFragmentUniformData(cmd, 0, fragment, sizeof(fragment));
 	SDL_DrawGPUPrimitives(pass, 6, 1, 0, 0);

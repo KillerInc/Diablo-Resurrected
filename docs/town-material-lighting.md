@@ -1,0 +1,78 @@
+# Town ground illumination masks
+
+Door and cathedral light casts can illuminate the existing ground material in
+the terrain shader. Previously, a coloured translucent sprite painted over the
+ground and weakened its texture contrast. The optional pass decodes the resolved
+ground colour to linear sRGB, multiplies it by `1 + irradiance`, then encodes it
+back to sRGB. Mask RGB never replaces the ground colour. Black stays black.
+
+Illumination runs after native palette/terrain resolution and before UI raster
+composition and foreground sprites. It does not change NPC anchors, collision,
+tile occupancy, building art, actor blending, or animation timing. It is a static
+ground-light pass, not volumetric lighting or dynamic character shadow casting.
+Door-panel occlusion and soft, uneven cast edges belong in the authored mask.
+
+## Optional private pack
+
+Register `levels/towndata/town-light-masks.png` in `HD/sprites.gpus` using the
+existing BC7 sheet format, with density four, one atlas page, one row and up to
+32 frames. Logical frame dimensions must be 1–4096. No PNG is read at runtime.
+Layouts continue to come only from `HD/layouts.csv`; the mask uses canvas
+coordinates rather than a sprite anchor. BC7 frame crops are respected.
+
+`HD/levels/towndata/town-light-masks.bindings` contains:
+
+```text
+D1R_TOWN_LIGHT_MASKS_V1
+0 12800 7400 3.5 1 .32 .15
+1 12000 3000 16 1 .018 .005
+```
+
+Each row is `frame canvasLeft canvasTop strength linearRed linearGreen
+linearBlue`. Frame IDs are zero based. Positions use the existing four-density
+town authoring canvas: tile `(x,z)` has anchor
+`(128*(x-z)+14336, 64*(x+z)+64)`. Strength is finite and within 0–64; tint is
+finite and within 0–1. Alpha scales irradiance. RGB in the mask atlas is unused.
+
+The entire binding file is validated transactionally. Missing or invalid masks
+disable only this optional illumination, retaining normal terrain/scenery.
+`D1R_GPU_TOWN_LIGHTS=0` disables the pass for comparison. Existing packs without
+the mask provider retain their prior appearance. Classic/native screenshots,
+virtual-gamepad fallback and other levels retain their existing paths.
+
+Remove an earlier baked cast from a private neutral ground base before enabling
+its replacement mask. Otherwise the old and new light add together. Keep that
+base and the original pack separate; do not replace approved installed artwork
+without visual review. Saturated baked pixels may require material reconstruction
+when preparing the neutral base; this is artwork preparation, not runtime logic.
+
+There is one static frame per cast in the initial private pass, including the
+cathedral doorway, window strips and crosses. Keep the source masks, model light
+positions and door occlusion controls for later animation. Future animation must
+retain vanilla frame counts, ordering, delays and gameplay timing.
+
+## Validation
+
+`reincarnated_town_light_masks_test` validates malformed input, frame/range
+limits, transactional failure and sRGB round trips.
+The synthetic D3D12 terrain test accepts `--town-lights`,
+`--pixel-grid-lights`, `--legacy-lights` and `--bad-lights`, alongside its
+existing no-mask modes. It reads back an illuminated material pixel at both zoom
+levels and checks surrounding terrain, palette lighting, ordered blends, UI,
+Classic/HD switching, retained uploads and native/gamepad fallbacks.
+
+All committed fixtures are synthetic. Private artwork, game captures and saves
+are excluded from version control.
+
+### Windows validation, 2026-11-27
+
+- Renderer foundation: all nine CTest cases passed in Release with assertions
+  enabled. The independent Windows renderer and private replay builds linked.
+- Synthetic D3D12 readback passed `--town-lights`, `--pixel-grid-lights`,
+  `--legacy-lights`, `--bad-lights` and the no-mask `--pixel-grid` control.
+- Private cathedral and central-town replays completed with Classic/HD switches,
+  255 pinned player sheets and no warm player decodes, failures or evictions.
+  Authored scenery counts remained unchanged: 1,088 environment objects,
+  1,786 canopy cells, 94 canopy frames and 12,505 wall bindings.
+- The installed executable and approved artwork were not replaced. Capture
+  runs establish rendering/residency compatibility, not a performance claim.
