@@ -1,5 +1,11 @@
 # Town ground illumination masks
 
+**Withdrawn after a GPU timeout.** The F9 build at `0d7443225` passed the
+stationary checks below, but a user subsequently encountered a driver timeout
+while walking through town and repeatedly toggling F9. The previous executable
+and ground bindings were restored. Do not treat those checks as installation
+approval for this experimental path.
+
 Door and cathedral light casts can illuminate the existing ground material in
 the terrain shader. Previously, a coloured translucent sprite painted over the
 ground and weakened its texture contrast. The optional pass decodes the resolved
@@ -87,3 +93,25 @@ are excluded from version control.
   A private cathedral input replay verified on/off/on, unchanged Classic ground
   pixels, the same HD light pixels after returning from Classic, and one mask
   page upload across all toggles. No new artwork was needed for this hotkey.
+
+### Subsequent crash investigation
+
+Local analysis of the Windows watchdog dump with Microsoft public symbols
+confirmed `VIDEO_ENGINE_TIMEOUT_DETECTED` (`0x141`). The captured scheduler
+stack checks GPU progress and resets the hardware engine; Windows attributes
+the device to `amdkmdag.sys`. This attribution does not establish a driver
+defect or faulty hardware. The small kernel triage dump does not contain the
+submitted GPU command stream, and the private TDR context type was unavailable.
+The exact shader/resource operation initiating the timeout remains unproven.
+
+The separate application dump contains `DXGI_ERROR_DEVICE_HUNG` (`0x887A0006`)
+and a secondary stack overflow (`0xC00000FD`). A linker map verified against the
+identical executable code identifies recursive fatal-error reporting:
+`ErrDlg -> UiErrorOkDialog -> UiLoadBlackBackground -> RenderPresent ->
+PresentGpuFrame -> ErrDlg`. Rendering the error dialog through an already
+failed graphics device causes this secondary failure.
+
+Further validation must cover repeated F9 presses during camera movement at
+normal gameplay rates. The error-reporting path also needs a fallback that
+does not reuse the failed GPU renderer. Dumps, captures, saves and raw Windows
+reports remain private and are not included in this repository.
