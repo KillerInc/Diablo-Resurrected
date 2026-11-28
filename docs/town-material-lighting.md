@@ -155,11 +155,28 @@ Validation targets:
   or out-of-range list head. Existing readback checks still cover unaffected
   terrain, blends, UI and zooms. These hooks are absent from the game build.
 
-The experimental renderer remains withdrawn from installation. Passing these
-tests establishes the guarded cases, not resolution of the original GPU timeout.
+Passing these tests establishes the guarded cases, not resolution of the
+original GPU timeout. Keep a complete working executable/lighting backup when
+deploying the guarded build for user testing.
 
 Windows hardening validation: the Release game and test binaries linked; all
 10 foundation cases and five fatal-error child scenarios passed. Synthetic
 D3D12 readback passed `--town-lights`, `--pixel-grid-lights`, `--legacy-lights`,
 `--bad-lights` and all four corruption modes above. The installed executable
 was verified against the restored working version and was not replaced.
+
+### Guarded-build user test installation, 2026-11-28
+
+The guarded production build from `bc9a1ca51` subsequently completed two isolated,
+muted reference replays with matching final save outcomes before installation.
+An installed-executable town replay then completed F9 off/on input, an ignored
+Classic F9 press, F10 Classic/HD switching and F11 overlay on/off. It loaded the
+four masks and 1,392 indexed sheets; player pins stayed at 255, with no warm
+player decodes, failures or evictions. Captures are compatibility checks and
+do not establish gameplay performance or visual coverage of every light source.
+
+The working executable and the affected metadata were backed up before the
+five-file installation. Original layouts, preferences and saves were verified
+unchanged; a full executable-plus-lighting restore script is retained privately.
+The guarded build is installed for the user's walking/F9 test. The initiating
+GPU timeout remains unproven and is not claimed fixed by these replay results.
