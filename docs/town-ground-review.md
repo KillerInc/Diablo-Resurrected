@@ -42,3 +42,21 @@ another reported driver crash. Review the assembled scene at gameplay scale
 and the full-resolution close views before installing new ground artwork.
 Private artwork, model files, captures, saves and crash reports are excluded
 from Git.
+
+The first ground review was rejected for incomplete soil beneath the forge.
+Its dirt mask followed only one roof pitch's projection, leaving grass inside
+the open work bay. The follow-up defines the whole floor between the front
+posts and rear wall, continuing beneath the covered main building footprint.
+Vanilla's baked building shadow also suppresses material evidence: its dark
+outline must not be interpreted as a grass/dirt boundary. The corrected mask
+interpolates material continuity through that shadow from the adjacent apron,
+then combines it with the covered floor footprint. Hidden material remains an
+inference rather than recovered original pixels. A shadow-hidden diagnostic
+checks soil coverage separately from the current geometry's cast shadow.
+The same unlit soil and separate shadow map are reused; alpha inputs, building
+geometry, ladder, bindings and gameplay placement remain unchanged. Compressed
+blocks outside the patch are byte-identical.
+The follow-up changes 169 floor frames and passes a muted 480-frame in-game
+forge replay with four Classic/HD switches, 255 player pins, and no warm
+decodes, failures or evictions. All other 31 private package files are identical.
+This correction remains a private review candidate pending visual approval.
