@@ -1,5 +1,19 @@
 # Town ground and forge review, 2026-11-28
 
+Status: ground artwork withdrawn after visual review identified a native tile
+rule violation. Do not install this ground pass. Its location-specific crops
+preserved binding keys and alpha but did not preserve shared material reuse.
+Those compatibility checks did not establish compliance with the tile rules.
+The native source explicitly requires shared edits to agree. Its floor layout
+uses 2,208 distinct frame identifiers; one canonical replacement per native
+piece/frame must be reused at every original occurrence. Material transitions
+must follow those native isometric tiles, with cast shadows reviewed separately.
+The private forge grid audit now identifies those cells and reused frames.
+No replacement following this corrected workflow has been built yet. The
+installed game is unchanged by these rejected ground candidates. The roof
+model remains preserved separately for a later compliant ground package.
+The following records describe the rejected work and its validation limits.
+
 The installed ground inherited additive lighting from older building renders.
 Reusing that difference also retained a former ladder/roof silhouette. The
 registered native dirt classifier rejected warmly lit soil at the forge and
@@ -56,7 +70,11 @@ checks soil coverage separately from the current geometry's cast shadow.
 The same unlit soil and separate shadow map are reused; alpha inputs, building
 geometry, ladder, bindings and gameplay placement remain unchanged. Compressed
 blocks outside the patch are byte-identical.
-The follow-up changes 169 floor frames and passes a muted 480-frame in-game
+The shadow-separated follow-up changed 169 floor frames and passed a muted 480-frame in-game
 forge replay with four Classic/HD switches, 255 player pins, and no warm
 decodes, failures or evictions. All other 31 private package files are identical.
+Visual review still found a grass wedge immediately in front of Griswold and
+the bay's front post. The next candidate explicitly extends the continuous dirt
+work apron one world unit beyond the post line, with a feathered material edge.
+It does not alter the roof, ladder, building placement or cast-shadow projection.
 This correction remains a private review candidate pending visual approval.
