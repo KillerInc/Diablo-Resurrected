@@ -9,10 +9,45 @@ uses 2,208 distinct frame identifiers; one canonical replacement per native
 piece/frame must be reused at every original occurrence. Material transitions
 must follow those native isometric tiles, with cast shadows reviewed separately.
 The private forge grid audit now identifies those cells and reused frames.
-No replacement following this corrected workflow has been built yet. The
-installed game is unchanged by these rejected ground candidates. The roof
-model remains preserved separately for a later compliant ground package.
+The installed game is unchanged by these rejected ground candidates. The roof
+model remains preserved separately for a compliant ground package.
 The following records describe the rejected work and its validation limits.
+
+A subsequent private forge-focused candidate uses canonical source pieces
+instead of location crops. It edits 140 existing forge-specific floor frames.
+Ordinary shared grass frames and ground outside this native forge family remain
+unchanged. Native cell positions, piece identities, alpha coverage and painter
+order are retained. The work bay receives dirt, including native pieces 955 and
+956 beneath the stool and beside the ladder; the long wall retains its native
+material edge pieces. No world-painted apron
+polygon is used. The original forge binding inventory supplies a completeness
+check so its final native floor piece cannot be missed.
+
+The complete layered source is exported with the existing strict town authoring
+tool: 29,879 layers, 140 edited source frames, zero shared-frame conflicts and
+unchanged alpha. Material and cast-shadow images remain separate in authoring.
+Only the forge-specific pieces, which have one original occurrence, receive
+their local geometry shadow when compiled. A full-town conversion still needs independent
+shadow treatment for reused terrain and is not declared complete by this proof.
+
+The current renderer reserves the first 3,584 frames for native data and requires
+authored-ground references above that range. The candidate reuses retired slots
+with one alias per edited native frame, without adding logical frames or making
+per-location variants. All 36,708 existing logical slots remain in place. Other
+retained frames are compacted by direct BC7 block copy; the 18,759 retained
+nonempty frames are verified byte-for-byte. Encoded tile coverage has zero
+mismatches; 255-to-254 alpha quantization is bounded to one byte value.
+
+The forge review uses the previous stable executable and the separately retained
+roof repair. New terrain and the experimental light-ray renderer remain
+uninstalled. Compatibility checks and native identity checks do not replace
+visual approval of the assembled result.
+The final forge candidate passes a muted 480-frame in-game replay, four
+Classic/HD switches, 255 retained player pins and zero warm decodes, failures
+or evictions. The review includes the matching vanilla view and a registered
+isometric-grid close-up with original piece IDs. The latest tile adjustment
+changes only the material assigned within existing pieces 955 and 956; roof,
+ladder, anchors, occupancy and NPC placement are unchanged.
 
 The installed ground inherited additive lighting from older building renders.
 Reusing that difference also retained a former ladder/roof silhouette. The
