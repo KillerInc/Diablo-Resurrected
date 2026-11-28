@@ -36,6 +36,12 @@ finite and within 0–1. Alpha scales irradiance. RGB in the mask atlas is unuse
 
 The entire binding file is validated transactionally. Missing or invalid masks
 disable only this optional illumination, retaining normal terrain/scenery.
+F9 toggles these door and cathedral ground rays on/off in the SDL3 build.
+It consumes both key events, suppresses key-repeat, and replaces F9's previous
+quick-chat shortcut. In Classic, F9 does nothing and does not change the stored
+HD light setting. Visibility starts on each launch and persists across F10
+and level changes within the session. Interior lights, Classic artwork and
+shadows remain unchanged. Toggling retains the compiled masks and GPU buffers.
 `D1R_GPU_TOWN_LIGHTS=0` disables the pass for comparison. Existing packs without
 the mask provider retain their prior appearance. Classic/native screenshots,
 virtual-gamepad fallback and other levels retain their existing paths.
@@ -76,3 +82,8 @@ are excluded from version control.
   1,786 canopy cells, 94 canopy frames and 12,505 wall bindings.
 - The installed executable and approved artwork were not replaced. Capture
   runs establish rendering/residency compatibility, not a performance claim.
+- F9 follow-up: synthetic span and pixel-grid readback verified HD visibility,
+  held-key repeat suppression and an ignored Classic key press at both zooms.
+  A private cathedral input replay verified on/off/on, unchanged Classic ground
+  pixels, the same HD light pixels after returning from Classic, and one mask
+  page upload across all toggles. No new artwork was needed for this hotkey.

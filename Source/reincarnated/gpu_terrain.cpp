@@ -67,6 +67,7 @@ std::vector<GroundLightCommand> townLightCommands;
 SDL_GPUBuffer *townLightBuffer = nullptr;
 unsigned townLightCapacity = 0;
 bool townLightDirty = false, townLightView = false;
+bool townLightRaysEnabled = true;
 float townLightOriginX = 0, townLightOriginY = 0;
 bool TownLightsRequested()
 {
@@ -821,6 +822,11 @@ void SetGpuTownLightView(int x, int z, int left, int bottom)
 	townLightOriginY = float(64 * (x + z) + 64 - 4 * (bottom - 15));
 	townLightView = true;
 }
+bool ToggleGpuTownLightRays(bool repeatedKey)
+{
+	if (!repeatedKey && GetRendererSwitch().usesHdRenderer()) townLightRaysEnabled = !townLightRaysEnabled;
+	return townLightRaysEnabled;
+}
 void SetGpuTerrainCell(int x, int z, unsigned piece)
 {
 	cellX = x;
@@ -1269,7 +1275,7 @@ void RenderGpuTerrain(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, SDL_Sur
 	SDL_BindGPUFragmentStorageBuffers(pass, 0, buffers, 7);
 	const float vertex[] { 0, 0, float(width), float(height), 0, 0, 1, 1, float(width), float(height), 0, 0 };
 	const float fragment[] { float(nativeW), float(nativeH), float(zoom), float(offsetX), float(clip.x), float(clip.y), float(clip.w), float(clip.h), indexedPresent ? 1.0f : 0.0f, gpuSpans ? 1.0f : 0.0f, HasHdUiRaster() ? 1.0f : 0.0f, 0,
-		townLightOriginX, townLightOriginY, (townLightMaterial && townLightView && !nativeOnly && !nativeCapture && TownLightsRequested()) ? float(townLightCommands.size()) : 0.0f, 0 };
+		townLightOriginX, townLightOriginY, (townLightRaysEnabled && townLightMaterial && townLightView && !nativeOnly && !nativeCapture && TownLightsRequested()) ? float(townLightCommands.size()) : 0.0f, 0 };
 	SDL_PushGPUVertexUniformData(cmd, 0, vertex, sizeof(vertex));
 	SDL_PushGPUFragmentUniformData(cmd, 0, fragment, sizeof(fragment));
 	SDL_DrawGPUPrimitives(pass, 6, 1, 0, 0);

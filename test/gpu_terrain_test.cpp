@@ -132,6 +132,13 @@ int main(int argc, char **argv)
 	for (bool perPixel : { false, true }) {
 		GetOptions().Graphics.perPixelLighting.SetValue(perPixel);
 		for (int zoom : { 1, 2 }) {
+			// Exercise visibility changes without rebuilding or re-uploading masks.
+			// The first two captures are dark, the following two illuminated.
+			if (lightPack && zoom == 1) {
+				const bool enabled = ToggleGpuTownLightRays(false);
+				Check(enabled == perPixel, "F9 toggles visibility");
+				Check(ToggleGpuTownLightRays(true) == enabled, "held F9 does not toggle repeatedly");
+			}
 			SDL_FillSurfaceRect(pal, nullptr, 0);
 			BeginHdWorldFrame(zoom, 0, 0, 128, 100);
 			Check(GpuTerrainActive(), "terrain active");
@@ -183,7 +190,7 @@ int main(int argc, char **argv)
 			++expectedCaptures;
 			auto expect = [&](int x, int y, int r, int g, int b) {Uint8 rr,gg,bb,aa;Check(SDL_ReadSurfacePixel(image,x*zoom*2+1,y*zoom*2+1,&rr,&gg,&bb,&aa),"pixel");if(std::abs(int(rr)-r)>3||std::abs(int(gg)-g)>3||std::abs(int(bb)-b)>3){std::fprintf(stderr,"zoom %d pixel %d,%d got %d,%d,%d expected %d,%d,%d\n",zoom,x,y,rr,gg,bb,r,g,b);Check(false,"terrain color");} };
 			auto lit = [](int channel, float gain) { return int(std::round(255 * LinearLightToSrgb(SrgbToLinearLight(channel / 255.0f) * gain))); };
-			expect(10, 10, lightEnabled ? lit(120, 2) : 120, lightEnabled ? lit(60, 1.5f) : 60, 20);
+			expect(10, 10, lightEnabled && perPixel ? lit(120, 2) : 120, lightEnabled && perPixel ? lit(60, 1.5f) : 60, 20);
 			expect(12, 12, 60, 130, 10);
 			expect(20, 20, 0, 0, 200);
 			expect(21, 21, 10, 20, 30);
@@ -199,6 +206,7 @@ int main(int argc, char **argv)
 			SDL_DestroySurface(image);
 			std::filesystem::remove(newest);
 			GetRendererSwitch().setMode(RenderMode::Classic);
+			if (lightPack) Check(ToggleGpuTownLightRays(false) == perPixel, "F9 does nothing in Classic");
 			BeginHdWorldFrame(zoom, 0, 0, 128, 100);
 			Check(!GpuTerrainReady(), "Classic clears frame");
 			GetRendererSwitch().setMode(RenderMode::HighDefinition);

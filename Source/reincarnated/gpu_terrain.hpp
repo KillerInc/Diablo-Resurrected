@@ -36,6 +36,8 @@ void QueueGpuRc2RockProp(int left, int bottom);
 void SetGpuTerrainCell(int x, int z, unsigned piece);
 // Register the current native floor projection without changing occupancy.
 void SetGpuTownLightView(int x, int z, int left, int bottom);
+// Session-only visibility; retain compiled masks across F9 and F10.
+bool ToggleGpuTownLightRays(bool repeatedKey);
 class GpuTerrainCellScope {
 public:
 	GpuTerrainCellScope(int x, int z, unsigned piece) { SetGpuTerrainCell(x, z, piece); }

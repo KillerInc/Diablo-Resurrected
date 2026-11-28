@@ -100,6 +100,7 @@
 #include "quick_messages.hpp"
 #include "reincarnated/hd_renderer.hpp"
 #include "reincarnated/gpu_presenter.hpp"
+#include "reincarnated/gpu_terrain.hpp"
 #include "restrict.h"
 #include "stores.h"
 #include "storm/storm_net.hpp"
@@ -785,6 +786,15 @@ void GameEventHandler(const SDL_Event &event, uint16_t modState)
 	switch (event.type) {
 	case SDL_EVENT_KEY_DOWN:
 #ifdef USE_SDL3
+		if (SDLC_EventKey(event) == SDLK_F9) {
+			if (!reincarnated::GetRendererSwitch().usesHdRenderer()) return;
+			const bool enabled = reincarnated::ToggleGpuTownLightRays(event.key.repeat);
+			if (!event.key.repeat) {
+				Log("Town light rays: {}", enabled ? "on" : "off");
+				RedrawEverything();
+			}
+			return;
+		}
         if (SDLC_EventKey(event) == SDLK_F11) {
             if (!event.key.repeat) {
                 auto &monitor = reincarnated::GetPerformanceMonitor();
@@ -836,6 +846,9 @@ void GameEventHandler(const SDL_Event &event, uint16_t modState)
 		PressKey(SDLC_EventKey(event), modState);
 		return;
 	case SDL_EVENT_KEY_UP:
+#ifdef USE_SDL3
+		if (SDLC_EventKey(event) == SDLK_F9) return;
+#endif
 		ReleaseKey(SDLC_EventKey(event));
 		return;
 	case SDL_EVENT_MOUSE_MOTION:
@@ -2102,11 +2115,15 @@ void InitKeymapActions()
 	    nullptr,
 	    CanPlayerTakeAction);
 	for (uint32_t i = 0; i < QuickMessages.size(); ++i) {
+		uint32_t defaultKey = (i < 4 && i != 1) ? static_cast<uint32_t>(SDLK_F9) + i : static_cast<uint32_t>(SDLK_UNKNOWN);
+#ifdef USE_SDL3
+		if (i == 0) defaultKey = static_cast<uint32_t>(SDLK_UNKNOWN); // F9 controls town light rays.
+#endif
 		options.Keymapper.AddAction(
 		    "QuickMessage{}",
 		    N_("Quick Message {}"),
 		    N_("Use Quick Message in chat."),
-		    (i < 4 && i != 1) ? static_cast<uint32_t>(SDLK_F9) + i : static_cast<uint32_t>(SDLK_UNKNOWN),
+		    defaultKey,
 		    [i]() { DiabloHotkeyMsg(i); },
 		    nullptr,
 		    nullptr,
