@@ -1,8 +1,11 @@
 # The child replaces dialogs/shutdown with markers. Never hangs a real GPU.
-foreach(mode gpu native-fails native-reentry recursive ordinary)
+foreach(mode gpu gpu-empty native-fails native-reentry recursive ordinary)
   execute_process(COMMAND "${TEST_EXECUTABLE}" "${mode}"
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE errors TIMEOUT 15)
   set(trace "${output}${errors}")
+  if(mode STREQUAL "gpu-empty" AND NOT trace MATCHES "graphics API failed without providing an error description")
+    message(FATAL_ERROR "Empty graphics error was not explained: ${trace}")
+  endif()
   if(mode STREQUAL "ordinary")
     if(NOT result STREQUAL "42" OR NOT trace MATCHES "GAME_DIALOG 1" OR
        NOT trace MATCHES "ORDERLY_QUIT" OR trace MATCHES "NATIVE_DIALOG")

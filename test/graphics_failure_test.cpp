@@ -41,5 +41,5 @@ int main(int argc, char **argv)
 	std::atexit(AtExit);
 	if (Mode == "ordinary" || Mode == "recursive")
 		devilution::DisplayFatalErrorAndExit("Synthetic error", "No real device failure");
-	devilution::GraphicsFatalErrorAndExit("Simulated DXGI_ERROR_DEVICE_HUNG (0x887A0006)", "synthetic", 1);
+	devilution::GraphicsFatalErrorAndExit(Mode == "gpu-empty" ? "" : "Simulated DXGI_ERROR_DEVICE_HUNG (0x887A0006)", "synthetic", 1);
 }

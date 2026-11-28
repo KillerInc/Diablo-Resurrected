@@ -100,6 +100,7 @@ void DisplayFatalErrorAndExit(std::string_view title, std::string_view body)
 void GraphicsFatalErrorAndExit(std::string_view error, std::string_view file, int line)
 {
 	const unsigned previous = FatalReports.fetch_add(1, std::memory_order_relaxed);
+	if (error.empty()) error = "The graphics API failed without providing an error description.";
 	const std::string message = StrCat("Rendering has stopped. The game must close.\n\n", error,
 	    "\n\n", file, ":", line);
 	NativeFatalExit("Graphics error", message, previous < 2);

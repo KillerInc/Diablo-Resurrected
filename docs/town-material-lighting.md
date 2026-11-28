@@ -180,3 +180,19 @@ five-file installation. Original layouts, preferences and saves were verified
 unchanged; a full executable-plus-lighting restore script is retained privately.
 The guarded build is installed for the user's walking/F9 test. The initiating
 GPU timeout remains unproven and is not claimed fixed by these replay results.
+
+### User test failure and withdrawal, 2026-11-28
+
+The user subsequently reported another driver crash after several F9 presses
+followed by F11. The native graphics error dialog appeared at the normal GPU
+command-submission failure path in `gpu_presenter.cpp`; SDL supplied an empty
+error description. Submission reports asynchronous work failures and does not
+identify which prior draw or resource initiated the problem. This report does
+not establish that F11 or the optional hardware timestamp profiler caused it.
+
+The guarded executable and its lighting metadata were withdrawn again, and the
+working executable/metadata restored without changing saves or preferences.
+The native error dialog contains the failure rather than recursively rendering
+another game dialog, but the primary timeout is unresolved. Empty descriptions
+now receive an explicit fallback sentence, covered by a sixth child scenario.
+Do not reinstall this renderer on the strength of the earlier replay checks.
