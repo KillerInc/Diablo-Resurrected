@@ -1196,8 +1196,18 @@ elseif(USE_SDL3)
     target_compile_options(reincarnated_verify_tile_export PRIVATE /EHsc)
     target_compile_options(reincarnated_verify_cel_export PRIVATE /EHsc)
   endif()
-  add_executable(reincarnated_gpu_terrain_test EXCLUDE_FROM_ALL ../test/gpu_terrain_test.cpp)
+  add_executable(reincarnated_gpu_terrain_test EXCLUDE_FROM_ALL ../test/gpu_terrain_test.cpp reincarnated/gpu_terrain.cpp)
+  target_compile_definitions(reincarnated_gpu_terrain_test PRIVATE D1R_GPU_TERRAIN_TEST)
   target_link_dependencies(reincarnated_gpu_terrain_test PRIVATE libdevilutionx)
+  add_executable(reincarnated_graphics_failure_test EXCLUDE_FROM_ALL ../test/graphics_failure_test.cpp appfat.cpp)
+  target_compile_definitions(reincarnated_graphics_failure_test PRIVATE
+    SDL_ShowSimpleMessageBox=FatalTestMessageBox UiErrorOkDialog=FatalTestGameDialog
+    diablo_quit=FatalTestQuit SNetDestroy=FatalTestNetworkDestroy)
+  target_link_dependencies(reincarnated_graphics_failure_test PRIVATE libdevilutionx)
+  add_custom_target(check_graphics_failure
+    COMMAND ${CMAKE_COMMAND} -DTEST_EXECUTABLE=$<TARGET_FILE:reincarnated_graphics_failure_test>
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/../test/graphics_failure_test.cmake
+    DEPENDS reincarnated_graphics_failure_test)
   add_executable(reincarnated_gpu_ui_test EXCLUDE_FROM_ALL ../test/gpu_ui_test.cpp)
   target_link_dependencies(reincarnated_gpu_ui_test PRIVATE libdevilutionx)
   add_executable(reincarnated_gpu_sprite_test EXCLUDE_FROM_ALL ../test/gpu_sprite_test.cpp)

@@ -791,7 +791,7 @@ void GameEventHandler(const SDL_Event &event, uint16_t modState)
 			const bool enabled = reincarnated::ToggleGpuTownLightRays(event.key.repeat);
 			if (!event.key.repeat) {
 				Log("Town light rays: {}", enabled ? "on" : "off");
-				RedrawEverything();
+				RedrawViewport();
 			}
 			return;
 		}

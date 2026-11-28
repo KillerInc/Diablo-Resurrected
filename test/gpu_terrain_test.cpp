@@ -165,6 +165,10 @@ int main(int argc, char **argv)
 			CaptureGpuTerrainOpaque(30, 34, brownRun.data(), brownRun.size());
 			CaptureGpuTerrainBlend(32, 34, greenRun.data(), 4);
 			EndHdWorldFrame();
+#ifdef D1R_GPU_TERRAIN_TEST
+			if (argc > 1 && std::strstr(argv[1], "corrupt-cycle")) CorruptGpuTerrainTestData(1);
+			if (argc > 1 && std::strstr(argv[1], "corrupt-range")) CorruptGpuTerrainTestData(2);
+#endif
 			*Surface(pal).at(20 * zoom, 20 * zoom) = 3;
 			MirrorOpaque(Surface(pal).at(20 * zoom, 20 * zoom), 1);
 			*Surface(pal).at(21 * zoom, 21 * zoom) = 0;

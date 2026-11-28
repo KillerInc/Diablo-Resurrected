@@ -59,6 +59,10 @@ public:
 	~GpuTerrainNativeCaptureScope() { SetGpuTerrainNativeCapture(previous); }
 };
 void CaptureGpuTerrainOpaque(int x, int y, const uint8_t *pixels, unsigned length);
+#ifdef D1R_GPU_TERRAIN_TEST
+// Synthetic test target only; never available in the game executable.
+void CorruptGpuTerrainTestData(unsigned fault);
+#endif
 void CaptureGpuTerrainBlend(int x, int y, const uint8_t *indices, unsigned length);
 SDL_Color GpuTerrainBackground(int x, int y);
 void RenderGpuTerrain(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, SDL_Surface *ui, SDL_Surface *classic, int width, int height, int pixelWidth, int pixelHeight);

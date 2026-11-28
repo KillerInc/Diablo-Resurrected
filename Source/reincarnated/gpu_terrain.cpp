@@ -2,7 +2,9 @@
 #include "town_wall_bindings.hpp"
 #include "town_ground_variants.hpp"
 #include "town_light_masks.hpp"
+#include "town_light_toggle.hpp"
 #ifdef USE_SDL3
+#include <SDL3/SDL_timer.h>
 #include "controls/control_mode.hpp"
 #include "engine/light_tables.hpp"
 #include "engine/load_file.hpp"
@@ -67,7 +69,7 @@ std::vector<GroundLightCommand> townLightCommands;
 SDL_GPUBuffer *townLightBuffer = nullptr;
 unsigned townLightCapacity = 0;
 bool townLightDirty = false, townLightView = false;
-bool townLightRaysEnabled = true;
+TownLightToggle townLightToggle;
 float townLightOriginX = 0, townLightOriginY = 0;
 bool TownLightsRequested()
 {
@@ -209,9 +211,9 @@ void *Map(unsigned size)
 		staging = SDL_CreateGPUTransferBuffer(device, &info);
 		stagingCapacity = info.size;
 	}
-	if (!staging) devilution::ErrSdl();
+	if (!staging) devilution::ErrGpu();
 	auto *mapped = SDL_MapGPUTransferBuffer(device, staging, true);
-	if (!mapped) devilution::ErrSdl();
+	if (!mapped) devilution::ErrGpu();
 	return mapped;
 }
 void UploadTexture(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *texture, const void *data, unsigned w, unsigned h, unsigned bytes, unsigned sourcePitch = 0)
@@ -246,7 +248,7 @@ void EnsureBuffer(SDL_GPUBuffer *&buffer, unsigned &capacity, unsigned size)
 		buffer = SDL_CreateGPUBuffer(device, &info);
 		capacity = info.size;
 	}
-	if (!buffer) devilution::ErrSdl();
+	if (!buffer) devilution::ErrGpu();
 }
 bool WarmTownWalls()
 {
@@ -468,9 +470,9 @@ bool Warm()
 	info.size = 67108864;
 	nearest = SDL_CreateGPUBuffer(device, &info);
 	auto *pal = Texture(256, 1, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
-	if (!nearest || !pal) devilution::ErrSdl();
+	if (!nearest || !pal) devilution::ErrGpu();
 	auto *cmd = SDL_AcquireGPUCommandBuffer(device);
-	if (!cmd) devilution::ErrSdl();
+	if (!cmd) devilution::ErrGpu();
 	UploadTexture(cmd, pal, originalPalette.data(), 256, 1, 4);
 	SDL_GPUStorageBufferReadWriteBinding output {};
 	output.buffer = nearest;
@@ -481,7 +483,7 @@ bool Warm()
 	SDL_DispatchGPUCompute(pass, 256, 256, 1);
 	SDL_EndGPUComputePass(pass);
 	auto *fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
-	if (!fence || !SDL_WaitForGPUFences(device, true, &fence, 1)) devilution::ErrSdl();
+	if (!fence || !SDL_WaitForGPUFences(device, true, &fence, 1)) devilution::ErrGpu();
 	SDL_ReleaseGPUFence(device, fence);
 	SDL_ReleaseGPUTexture(device, pal);
 	if (housePreview && !WarmTownWalls()) {
@@ -671,6 +673,11 @@ bool BeginGpuTerrainFrame(int scale, int offset, int clipX, int clipWidth, int c
 {
 	ResetGpuTerrainFrame();
 	if (devilution::ControlMode == devilution::ControlTypes::VirtualGamepad || scale < 1 || scale > 2 || clipWidth <= 0 || clipHeight <= 0 || !Requested() || !GetRendererSwitch().usesHdRenderer() || !Warm()) return false;
+	if (townLightToggle.pending()) {
+		// Only this frame's copied uniforms change. Retain all mask resources;
+		// do not introduce a blocking device-idle wait for an input event.
+		townLightToggle.commit();
+	}
 	nativeOnly = SDL_getenv("D1R_GPU_TERRAIN_NATIVE") != nullptr;
 	const char *direct = SDL_getenv("D1R_GPU_TILE_COMMANDS");
 	directTiles = !direct || std::strcmp(direct, "0") != 0;
@@ -824,9 +831,26 @@ void SetGpuTownLightView(int x, int z, int left, int bottom)
 }
 bool ToggleGpuTownLightRays(bool repeatedKey)
 {
-	if (!repeatedKey && GetRendererSwitch().usesHdRenderer()) townLightRaysEnabled = !townLightRaysEnabled;
-	return townLightRaysEnabled;
+	return townLightToggle.press(GetRendererSwitch().usesHdRenderer(), repeatedKey, SDL_GetTicks());
 }
+#ifdef D1R_GPU_TERRAIN_TEST
+void CorruptGpuTerrainTestData(unsigned fault)
+{
+	// Poison a background pixel whose expected readback is independently checked.
+	auto &head = headPixels[gpuSpans ? 2 * SpanColumns() : 2 * nativeW + 2];
+	if (fault == 1) {
+		if (gpuSpans) {
+			head = uint32_t(spanLinks.size());
+			spanLinks.push_back({ head, 0 });
+		} else {
+			head = uint32_t(nodes.size());
+			nodes.push_back({ head, 0, 0, 0 });
+		}
+	} else if (fault == 2) {
+		head = UINT32_MAX;
+	}
+}
+#endif
 void SetGpuTerrainCell(int x, int z, unsigned piece)
 {
 	cellX = x;
@@ -894,7 +918,7 @@ uint16_t EnterGpuTerrainTile(const uint8_t *source, int x, int bottom, devilutio
 		// Cache native indices, not RGBA. Use the engine decoder, including its
 		// split-floor shapes, so palette aliases and lighting stay exact.
 		auto *surface = SDL_CreateSurface(32, height, SDL_PIXELFORMAT_INDEX8);
-		if (!surface) devilution::ErrSdl();
+		if (!surface) devilution::ErrGpu();
 		std::array<std::array<uint8_t, devilution::LightTableSize>, devilution::NumLightingLevels> tables {};
 		for (auto &row : tables)
 			for (unsigned i = 0; i < 256; ++i)
@@ -1160,7 +1184,7 @@ void RenderGpuTerrain(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, SDL_Sur
 	}
 	if (indexedPresent && !classicTexture) classicTexture = Texture(width, height, SDL_GPU_TEXTUREFORMAT_R8_UNORM);
 	if (!paletteTexture) paletteTexture = Texture(256, 18, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
-	if (!ownerTexture || !indexTexture || !headTexture || !uiTexture || !paletteTexture || (indexedPresent && !classicTexture)) devilution::ErrSdl();
+	if (!ownerTexture || !indexTexture || !headTexture || !uiTexture || !paletteTexture || (indexedPresent && !classicTexture)) devilution::ErrGpu();
 	std::array<SDL_Color, 256 * 18> palettes;
 	std::copy(originalPalette.begin(), originalPalette.end(), palettes.begin());
 	for (unsigned level = 0; level < 16; ++level)
@@ -1274,10 +1298,19 @@ void RenderGpuTerrain(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, SDL_Sur
 	SDL_GPUBuffer *buffers[] { nearest, commandBuffer, nodeBuffer, spanBuffer, linkBuffer, byteBuffer, townLightBuffer };
 	SDL_BindGPUFragmentStorageBuffers(pass, 0, buffers, 7);
 	const float vertex[] { 0, 0, float(width), float(height), 0, 0, 1, 1, float(width), float(height), 0, 0 };
-	const float fragment[] { float(nativeW), float(nativeH), float(zoom), float(offsetX), float(clip.x), float(clip.y), float(clip.w), float(clip.h), indexedPresent ? 1.0f : 0.0f, gpuSpans ? 1.0f : 0.0f, HasHdUiRaster() ? 1.0f : 0.0f, 0,
-		townLightOriginX, townLightOriginY, (townLightRaysEnabled && townLightMaterial && townLightView && !nativeOnly && !nativeCapture && TownLightsRequested()) ? float(townLightCommands.size()) : 0.0f, 0 };
+	struct FragmentUniforms {
+		float view[16];
+		uint32_t counts[4], bytes[4];
+	};
+	static_assert(sizeof(FragmentUniforms) == 96);
+	const FragmentUniforms fragment {
+		{ float(nativeW), float(nativeH), float(zoom), float(offsetX), float(clip.x), float(clip.y), float(clip.w), float(clip.h), indexedPresent ? 1.0f : 0.0f, gpuSpans ? 1.0f : 0.0f, HasHdUiRaster() ? 1.0f : 0.0f, 0,
+		    townLightOriginX, townLightOriginY, (townLightMaterial && townLightView && !nativeOnly && !nativeCapture && TownLightsRequested()) ? float(townLightCommands.size()) : 0.0f, townLightToggle.enabled() ? 1.0f : 0.0f },
+		{ uint32_t(commands.size()), uint32_t(spanLinks.size()), uint32_t(rasterSpans.size()), uint32_t(nodes.size()) },
+		{ uint32_t(spanBytes.size()), uint32_t(townLightCommands.size()), 0, 0 }
+	};
 	SDL_PushGPUVertexUniformData(cmd, 0, vertex, sizeof(vertex));
-	SDL_PushGPUFragmentUniformData(cmd, 0, fragment, sizeof(fragment));
+	SDL_PushGPUFragmentUniformData(cmd, 0, &fragment, sizeof(fragment));
 	SDL_DrawGPUPrimitives(pass, 6, 1, 0, 0);
 	SDL_EndGPURenderPass(pass);
 	static unsigned frames = 0;

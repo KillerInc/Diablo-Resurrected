@@ -12,6 +12,7 @@
 namespace devilution {
 
 #define ErrSdl() ErrDlg("SDL Error", SDL_GetError(), __FILE__, __LINE__)
+#define ErrGpu() GraphicsFatalErrorAndExit(SDL_GetError(), __FILE__, __LINE__)
 
 #undef assert
 
@@ -27,6 +28,10 @@ namespace devilution {
  * @param str Error message.
  */
 [[noreturn]] void DisplayFatalErrorAndExit(std::string_view title, std::string_view body);
+
+// Report graphics failures without presenting another frame or waiting on a
+// potentially lost GPU during teardown. Never autosave from this path.
+[[noreturn]] void GraphicsFatalErrorAndExit(std::string_view error, std::string_view file, int line);
 
 /**
  * @brief Terminates the game and displays an error message box.

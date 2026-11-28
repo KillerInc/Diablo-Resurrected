@@ -112,6 +112,54 @@ PresentGpuFrame -> ErrDlg`. Rendering the error dialog through an already
 failed graphics device causes this secondary failure.
 
 Further validation must cover repeated F9 presses during camera movement at
-normal gameplay rates. The error-reporting path also needs a fallback that
-does not reuse the failed GPU renderer. Dumps, captures, saves and raw Windows
-reports remain private and are not included in this repository.
+normal gameplay rates. Dumps, captures, saves and raw Windows reports remain
+private and are not included in this repository.
+
+### Crash containment and defensive rendering
+
+Graphics failures in the presenter, terrain and sprite renderer now bypass the
+game's rendered error dialog. They log the original error and source location,
+attempt one unparented native message box, and exit directly. A re-entry guard
+also stops failures encountered while reporting another fatal error. This path
+does not render, autosave, run ordinary shutdown callbacks, or wait for GPU
+teardown. Normal non-graphics errors retain their existing dialog/shutdown.
+This addresses the observed secondary stack overflow; it cannot prevent an OS
+driver reset or force a blocked driver call to return.
+
+F9 requests are debounced for 150 ms, ignore held-key repeats and Classic mode,
+and coalesce until the next HD terrain frame. Only the copied per-frame enable
+uniform changes; the mask textures and mask data buffer remain resident. The
+input handler invalidates the viewport rather than the complete HUD. There is
+no device-idle wait, resource reload or device recreation on this input path.
+
+The fragment shader receives current record/byte counts and bounds storage
+reads against them and buffer capacities. Span and transparency links must
+point to earlier records, so cycles or stale forward links terminate instead
+of looping indefinitely. Span byte ranges reject unsigned overflow. Lighting
+has a hard maximum of 32 records, checks finite rectangles/atlas coordinates
+and energy, and clamps valid energy and alpha. These are defensive guards;
+the dumps did not prove that malformed links or lighting data caused the TDR.
+
+Validation targets:
+
+- Foundation CTest includes rapid requests, repeat/Classic suppression,
+  backwards-clock handling, coalescing and frame-boundary commits.
+- Build `check_graphics_failure` to run five child-process scenarios: graphics
+  failure, native dialog failure, native re-entry, recursive game dialog and
+  ordinary error. The dialogs are replaced with markers; no real GPU hang or
+  message box is induced. Assertions cover exit codes, one dialog at most,
+  avoiding the failed renderer and avoiding normal teardown/exit callbacks.
+- The synthetic terrain target alone compiles `D1R_GPU_TERRAIN_TEST` hooks.
+  `--corrupt-cycle`, `--corrupt-range`, `--pixel-grid-corrupt-cycle` and
+  `--pixel-grid-corrupt-range` poison a checked background pixel with a cyclic
+  or out-of-range list head. Existing readback checks still cover unaffected
+  terrain, blends, UI and zooms. These hooks are absent from the game build.
+
+The experimental renderer remains withdrawn from installation. Passing these
+tests establishes the guarded cases, not resolution of the original GPU timeout.
+
+Windows hardening validation: the Release game and test binaries linked; all
+10 foundation cases and five fatal-error child scenarios passed. Synthetic
+D3D12 readback passed `--town-lights`, `--pixel-grid-lights`, `--legacy-lights`,
+`--bad-lights` and all four corruption modes above. The installed executable
+was verified against the restored working version and was not replaced.

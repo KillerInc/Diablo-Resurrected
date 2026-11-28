@@ -56,8 +56,8 @@ void InitializeGpuPresenter(SDL_Window *target)
     // A window has exactly one presentation owner. No SDL_Renderer is created
     // on this window, even in Classic mode or on F10 transitions.
     device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_DXBC, false, nullptr);
-    if (!device) devilution::ErrSdl();
-    if (!SDL_ClaimWindowForGPUDevice(device, target)) devilution::ErrSdl();
+    if (!device) devilution::ErrGpu();
+    if (!SDL_ClaimWindowForGPUDevice(device, target)) devilution::ErrGpu();
     window = target;
     InitializeGpuSprites(device);
     InitializeGpuTerrain(device);
@@ -78,7 +78,7 @@ void DestroyGpuPresenter()
 void GpuWindowToLogical(float &x, float &y, bool inverse)
 {
     int w, h, pw, ph;
-    if (!SDL_GetWindowSize(window, &w, &h) || !SDL_GetWindowSizeInPixels(window, &pw, &ph)) devilution::ErrSdl();
+    if (!SDL_GetWindowSize(window, &w, &h) || !SDL_GetWindowSizeInPixels(window, &pw, &ph)) devilution::ErrGpu();
     const View v = Viewport(pw, ph);
     if (inverse) {
         x = (x * v.w / devilution::gnScreenWidth + v.x) * w / pw;
@@ -107,29 +107,29 @@ void PresentGpuFrame(SDL_Surface *surface)
         uploadPitch=(frameWidth*4+255)&~255;
         transfer.size = uploadPitch * frameHeight;
         upload = SDL_CreateGPUTransferBuffer(device, &transfer);
-        if (!frame || !upload) devilution::ErrSdl();
+        if (!frame || !upload) devilution::ErrGpu();
     }
     const auto mode = *devilution::GetOptions().Graphics.frameRateControl == devilution::FrameRateControl::VerticalSync
         ? SDL_GPU_PRESENTMODE_VSYNC : SDL_GPU_PRESENTMODE_IMMEDIATE;
     if (mode != presentMode && SDL_WindowSupportsGPUPresentMode(device, window, mode)) {
-        if (!SDL_SetGPUSwapchainParameters(device, window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, mode)) devilution::ErrSdl();
+        if (!SDL_SetGPUSwapchainParameters(device, window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, mode)) devilution::ErrGpu();
         presentMode = mode;
     }
     CpuStageScope uploadProfile(CpuStage::FrameUpload);
     if(!indexed){
     auto *mapped = static_cast<uint8_t *>(SDL_MapGPUTransferBuffer(device, upload, true));
-    if (!mapped) devilution::ErrSdl();
+    if (!mapped) devilution::ErrGpu();
     if (!SDL_ConvertPixels(surface->w, surface->h, surface->format, surface->pixels, surface->pitch,
-            SDL_PIXELFORMAT_RGBA32, mapped, uploadPitch)) devilution::ErrSdl();
+            SDL_PIXELFORMAT_RGBA32, mapped, uploadPitch)) devilution::ErrGpu();
     SDL_UnmapGPUTransferBuffer(device, upload);
     }
     uploadProfile.finish();
     SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(device);
-    if (!cmd) devilution::ErrSdl();
+    if (!cmd) devilution::ErrGpu();
     SDL_GPUTexture *swapchain;
     Uint32 w, h;
     { CpuStageScope profile(CpuStage::SwapchainWait);
-      if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, window, &swapchain, &w, &h)) devilution::ErrSdl(); }
+      if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, window, &swapchain, &w, &h)) devilution::ErrGpu(); }
     const int timingSlot = BeginGpuTiming(device, cmd, swapchain && devilution::gbRunGame && !GetPerformanceMonitor().loading);
     SDL_GPUTransferBuffer *readback = nullptr;
     int readbackPitch=0;
@@ -155,7 +155,7 @@ void PresentGpuFrame(SDL_Surface *surface)
                 SDL_GPUTextureCreateInfo info{};info.type=SDL_GPU_TEXTURETYPE_2D;info.format=SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
                 info.usage=SDL_GPU_TEXTUREUSAGE_SAMPLER|SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;info.width=v.w;info.height=v.h;info.layer_count_or_depth=1;info.num_levels=1;
                 scene=SDL_CreateGPUTexture(device,&info);sceneWidth=v.w;sceneHeight=v.h;
-                if(!scene)devilution::ErrSdl();
+                if(!scene)devilution::ErrGpu();
             }
             if(!indexed){
             SDL_GPUBlitInfo base{};base.source.texture=frame;base.source.w=frameWidth;base.source.h=frameHeight;
@@ -171,7 +171,7 @@ void PresentGpuFrame(SDL_Surface *surface)
         }
         if(capture) {
             SDL_GPUTransferBufferCreateInfo readInfo{};readInfo.usage=SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;readbackPitch=(displayW*4+255)&~255;readInfo.size=readbackPitch*displayH;
-            readback=SDL_CreateGPUTransferBuffer(device,&readInfo);if(!readback)devilution::ErrSdl();
+            readback=SDL_CreateGPUTransferBuffer(device,&readInfo);if(!readback)devilution::ErrGpu();
             auto *readCopy=SDL_BeginGPUCopyPass(cmd);SDL_GPUTextureRegion from{};from.texture=display;from.w=displayW;from.h=displayH;from.d=1;
             SDL_GPUTextureTransferInfo to{};to.transfer_buffer=readback;to.pixels_per_row=readbackPitch/4;to.rows_per_layer=displayH;SDL_DownloadFromGPUTexture(readCopy,&from,&to);SDL_EndGPUCopyPass(readCopy);
         }
@@ -189,24 +189,24 @@ void PresentGpuFrame(SDL_Surface *surface)
     CpuStageScope submitProfile(CpuStage::GpuSubmit);
     if (readback) {
         auto *fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
-        if (!fence || !SDL_WaitForGPUFences(device, true, &fence, 1)) devilution::ErrSdl();
+        if (!fence || !SDL_WaitForGPUFences(device, true, &fence, 1)) devilution::ErrGpu();
         void *pixels = SDL_MapGPUTransferBuffer(device, readback, false);
-        if (!pixels) devilution::ErrSdl();
+        if (!pixels) devilution::ErrGpu();
         const bool high=GpuSpriteFrameReady() || GpuTerrainReady();
         const int dw=high?sceneWidth:frameWidth,dh=high?sceneHeight:frameHeight;
         auto *dump = SDL_CreateSurfaceFrom(dw, dh, SDL_PIXELFORMAT_RGBA32, pixels, readbackPitch);
-        if (!dump) devilution::ErrSdl();
+        if (!dump) devilution::ErrGpu();
         const std::string name = std::string(captureDirectory) + "/gpu-" + std::to_string(captureFrame)
             + (GetRendererSwitch().usesHdRenderer() ? "-HD" : "-Classic")
             + (devilution::gmenu_is_active() ? "-menu" : "") + ".png";
-        if (!IMG_SavePNG(dump, name.c_str())) devilution::ErrSdl();
+        if (!IMG_SavePNG(dump, name.c_str())) devilution::ErrGpu();
         SDL_DestroySurface(dump);
         SDL_UnmapGPUTransferBuffer(device, readback);
         if(timingSlot >= 0) SubmitGpuTiming(device, timingSlot, fence); else SDL_ReleaseGPUFence(device, fence);
         SDL_ReleaseGPUTransferBuffer(device, readback);
     } else if(timingSlot >= 0) {
-        auto *fence=SDL_SubmitGPUCommandBufferAndAcquireFence(cmd); if(!fence)devilution::ErrSdl(); SubmitGpuTiming(device,timingSlot,fence);
-    } else if (!SDL_SubmitGPUCommandBuffer(cmd)) devilution::ErrSdl();
+        auto *fence=SDL_SubmitGPUCommandBufferAndAcquireFence(cmd); if(!fence)devilution::ErrGpu(); SubmitGpuTiming(device,timingSlot,fence);
+    } else if (!SDL_SubmitGPUCommandBuffer(cmd)) devilution::ErrGpu();
     MarkHdUiPresented();
 }
 }

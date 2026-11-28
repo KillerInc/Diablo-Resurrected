@@ -307,9 +307,9 @@ void EnsureGpuPalette(SDL_GPUCommandBuffer *cmd,const uint8_t *colors) {
     if(nearestPalette.size()!=1024 || !std::equal(nearestPalette.begin(),nearestPalette.end(),colors)) {
         if(nearestBuffer)SDL_ReleaseGPUBuffer(device,nearestBuffer);
         SDL_GPUBufferCreateInfo info{};info.usage=SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE|SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;info.size=256*256*256*4;
-        nearestBuffer=SDL_CreateGPUBuffer(device,&info);if(!nearestBuffer)devilution::ErrSdl();
+        nearestBuffer=SDL_CreateGPUBuffer(device,&info);if(!nearestBuffer)devilution::ErrGpu();
         auto *paletteTexture=Texture(256,1,SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
-        if(!paletteTexture||!Upload(cmd,paletteTexture,colors,256,1,4))devilution::ErrSdl();
+        if(!paletteTexture||!Upload(cmd,paletteTexture,colors,256,1,4))devilution::ErrGpu();
         SDL_GPUStorageBufferReadWriteBinding output{};output.buffer=nearestBuffer;output.cycle=false;
         auto *pass=SDL_BeginGPUComputePass(cmd,nullptr,0,&output,1);SDL_BindGPUComputePipeline(pass,nearestPipeline);
         SDL_GPUTextureSamplerBinding input{paletteTexture,sampler};SDL_BindGPUComputeSamplers(pass,0,&input,1);
@@ -322,8 +322,8 @@ void WarmGpuSpritePalette(const SDL_Color *palette) {
     if(!pipeline||!nearestPipeline||!GetGpuSpriteStats().sheets)return;
     const auto *colors=reinterpret_cast<const uint8_t*>(palette);
     if(nearestPalette.size()==1024 && std::equal(nearestPalette.begin(),nearestPalette.end(),colors))return;
-    auto *cmd=SDL_AcquireGPUCommandBuffer(device);if(!cmd)devilution::ErrSdl();EnsureGpuPalette(cmd,colors);
-    auto *fence=SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);if(!fence||!SDL_WaitForGPUFences(device,true,&fence,1))devilution::ErrSdl();
+    auto *cmd=SDL_AcquireGPUCommandBuffer(device);if(!cmd)devilution::ErrGpu();EnsureGpuPalette(cmd,colors);
+    auto *fence=SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);if(!fence||!SDL_WaitForGPUFences(device,true,&fence,1))devilution::ErrGpu();
     SDL_ReleaseGPUFence(device,fence);
 }
 void RenderGpuSprites(SDL_GPUCommandBuffer *cmd,SDL_GPUTexture *target,int logicalW,int logicalH,int pixelW,int pixelH){
@@ -334,7 +334,7 @@ void RenderGpuSprites(SDL_GPUCommandBuffer *cmd,SDL_GPUTexture *target,int logic
         if(resized){
             panel->composite=std::make_shared<GpuSheet>();auto &sheet=*panel->composite;sheet.owner=device;sheet.width=pixelW;sheet.height=pixelH;sheet.bytes=size_t(pixelW)*pixelH*4;
             SDL_GPUTextureCreateInfo info{};info.type=SDL_GPU_TEXTURETYPE_2D;info.format=SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;info.usage=SDL_GPU_TEXTUREUSAGE_SAMPLER|SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;info.width=pixelW;info.height=pixelH;info.layer_count_or_depth=info.num_levels=1;
-            auto *texture=SDL_CreateGPUTexture(device,&info);if(!texture)devilution::ErrSdl();sheet.pages.push_back({texture,unsigned(pixelW),unsigned(pixelH)});panel->valid=false;
+            auto *texture=SDL_CreateGPUTexture(device,&info);if(!texture)devilution::ErrGpu();sheet.pages.push_back({texture,unsigned(pixelW),unsigned(pixelH)});panel->valid=false;
         }
         if(!panel->valid||std::memcmp(panel->palette.data(),devilution::Palette->colors,1024)!=0){
             auto *texture=panel->composite->pages[0].texture;
@@ -359,7 +359,7 @@ void RenderGpuSprites(SDL_GPUCommandBuffer *cmd,SDL_GPUTexture *target,int logic
         // Native-index materials do not read the lookup, but the pipeline's
         // storage binding must remain valid. Never regenerate it for these draws.
         SDL_GPUBufferCreateInfo info{};info.usage=SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;info.size=4;
-        nearestBuffer=SDL_CreateGPUBuffer(device,&info);if(!nearestBuffer)devilution::ErrSdl();
+        nearestBuffer=SDL_CreateGPUBuffer(device,&info);if(!nearestBuffer)devilution::ErrGpu();
     }
     static bool reported=false;
     if(!reported){devilution::Log("GPU_SPRITE_DRAW physical={}x{} logical={}x{} actors={} shader_lighting=1",pixelW,pixelH,logicalW,logicalH,draws.size());reported=true;}
@@ -380,7 +380,7 @@ void RenderGpuSprites(SDL_GPUCommandBuffer *cmd,SDL_GPUTexture *target,int logic
             slot.mask=Texture(slot.w,slot.h,SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);slot.light=Texture(slot.w,slot.h,SDL_GPU_TEXTUREFORMAT_R8_UNORM);
         }
         if(!draw.panel&&!slot.palette)slot.palette=Texture(256,17,SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
-        if((!implicit&&(!slot.mask||!slot.light))||(!draw.panel&&!slot.palette))devilution::ErrSdl();
+        if((!implicit&&(!slot.mask||!slot.light))||(!draw.panel&&!slot.palette))devilution::ErrGpu();
         if(!implicit){
             if(!draw.ui||!compactUi||slot.maskW!=unsigned(draw.maskW)||slot.maskH!=unsigned(draw.maskH)||slot.maskBytes!=draw.coverage){
                 jobs.push_back({slot.mask,draw.coverage.data(),unsigned(draw.maskW),unsigned(draw.maskH),4});++maskUploads;
@@ -402,7 +402,7 @@ void RenderGpuSprites(SDL_GPUCommandBuffer *cmd,SDL_GPUTexture *target,int logic
         if(!staging||stagingCapacity<total){if(staging)SDL_ReleaseGPUTransferBuffer(device,staging);
             SDL_GPUTransferBufferCreateInfo info{};info.usage=SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;info.size=std::bit_ceil(std::max(65536U,total));
             staging=SDL_CreateGPUTransferBuffer(device,&info);stagingCapacity=info.size;}
-        if(!staging)devilution::ErrSdl();auto *mapped=static_cast<uint8_t*>(SDL_MapGPUTransferBuffer(device,staging,true));if(!mapped)devilution::ErrSdl();
+        if(!staging)devilution::ErrGpu();auto *mapped=static_cast<uint8_t*>(SDL_MapGPUTransferBuffer(device,staging,true));if(!mapped)devilution::ErrGpu();
         for(const auto &job:jobs){const unsigned pitch=(job.w*job.bytes+255)&~255U;for(unsigned y=0;y<job.h;++y)std::memcpy(mapped+job.offset+y*pitch,job.data+y*job.w*job.bytes,job.w*job.bytes);}
         SDL_UnmapGPUTransferBuffer(device,staging);auto *copy=SDL_BeginGPUCopyPass(cmd);
         for(const auto &job:jobs){SDL_GPUTextureTransferInfo src{};src.transfer_buffer=staging;src.offset=job.offset;src.pixels_per_row=((job.w*job.bytes+255)&~255U)/job.bytes;src.rows_per_layer=job.h;

@@ -4,9 +4,15 @@
  * Implementation of error dialogs.
  */
 
+#include <atomic>
 #include <config.h>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
 
 #ifdef USE_SDL3
+#include <SDL3/SDL_log.h>
+#include <SDL3/SDL_messagebox.h>
 #include <SDL3/SDL_thread.h>
 #include <SDL3/SDL_timer.h>
 #else
@@ -37,6 +43,29 @@ bool Terminating = false;
 
 /** Thread id of the last callee to FreeDlg(). */
 SDL_ThreadID CleanupThreadId;
+std::atomic<unsigned> FatalReports { 0 };
+std::atomic<bool> NativeFatalStarted { false };
+
+[[noreturn]] void NativeFatalExit(std::string_view title, std::string_view body, bool showDialog)
+{
+	if (!showDialog || NativeFatalStarted.exchange(true, std::memory_order_relaxed))
+		std::_Exit(EXIT_FAILURE);
+#ifndef USE_SDL1
+	SDL_LogCritical(SDL_LOG_CATEGORY_APPLICATION, "%.*s: %.*s", static_cast<int>(title.size()), title.data(), static_cast<int>(body.size()), body.data());
+#endif
+	std::fprintf(stderr, "%.*s: %.*s\n", static_cast<int>(title.size()), title.data(), static_cast<int>(body.size()), body.data());
+	std::fflush(stderr);
+#ifndef USE_SDL1
+	if (showDialog) {
+		const std::string caption(title), message(body);
+		// No parent window: do not depend on a failed fullscreen/GPU window.
+		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, caption.c_str(), message.c_str(), nullptr);
+	}
+#endif
+	// Normal teardown waits on the GPU and can itself fail after device loss.
+	// The OS releases resources; no game frame or save is attempted here.
+	std::_Exit(EXIT_FAILURE);
+}
 
 /**
  * @brief Cleans up after a fatal application error.
@@ -61,9 +90,19 @@ void FreeDlg()
 
 void DisplayFatalErrorAndExit(std::string_view title, std::string_view body)
 {
+	const unsigned previous = FatalReports.fetch_add(1, std::memory_order_relaxed);
+	if (previous != 0) NativeFatalExit(title, body, previous == 1);
 	FreeDlg();
 	UiErrorOkDialog(title, body);
 	diablo_quit(1);
+}
+
+void GraphicsFatalErrorAndExit(std::string_view error, std::string_view file, int line)
+{
+	const unsigned previous = FatalReports.fetch_add(1, std::memory_order_relaxed);
+	const std::string message = StrCat("Rendering has stopped. The game must close.\n\n", error,
+	    "\n\n", file, ":", line);
+	NativeFatalExit("Graphics error", message, previous < 2);
 }
 
 void app_fatal(std::string_view str)
