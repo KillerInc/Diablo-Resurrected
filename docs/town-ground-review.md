@@ -1,5 +1,35 @@
 # Town ground and forge review, 2026-11-28
 
+## Native layout and complete assembly coverage, 2026-11-29
+
+The user clarified that `ground-layout/Ground-4x.png` is an enlarged vanilla
+reference. It must not be treated as an authoritative separated material mask.
+Use native MIN records and original tile placements for registration. Baked
+vanilla lighting is not a material boundary; retain the unlit material source,
+shadow mask and lighting separately before assembling runtime frames.
+
+`tools/town3d/ground_slots.py` enumerates the complete binding table against
+native MIN records, including higher covered-ground blocks and alternate
+pieces absent from the selected flat-project state. The previous partial
+assembly could leave older ground RGB outside local edit masks. The private
+replacement samples each logical ground slot from the rebuilt shared master;
+it retains native keys, positions, original frame IDs and fallback blocks.
+Random ground variants use the same native left/right registrations.
+
+The private material review restores explicitly identified shadowed/lit dirt
+at the forge and doorways. The cathedral approach continues the native
+161--168 road pattern on its existing two-cell lattice to the entrance.
+Other obscured material still relies on the retained historical mask and
+reviewed overrides: original baked art does not provide an exact semantic
+mask beneath opaque structures. Complete address coverage is not proof of
+material accuracy. Rejected classification experiments remain uninstalled.
+
+Four synthetic tests cover alternate pieces, upper slots, native type bits,
+ambiguous/missing source rejection and left/right random-variant registration.
+Private artwork, maps, models, captures and original game data are excluded
+from this source change. Assembled gameplay-scale and close visual review
+remain required before installation. Tile consolidation remains deferred.
+
 ## Current clean-master workflow
 
 The user clarified the task: edit the existing clean Ground layer first, then
