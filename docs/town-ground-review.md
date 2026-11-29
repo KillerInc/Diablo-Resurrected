@@ -1,5 +1,54 @@
 # Town ground and forge review, 2026-11-28
 
+## Current clean-master workflow
+
+The user clarified the task: edit the existing clean Ground layer first, then
+assemble it for the game. Do not use reassembled runtime tiles as the artwork
+source or substitute a native-frame repaint for these ground-layer edits.
+The requested material edits are dirt beneath the forge, continuation of the
+existing path to the cathedral, and application of the supplied grass texture.
+The previous approved clean master is retained unchanged as the backup.
+
+The dirt and path reuse existing clean town material without image generation
+or rescaling. The supplied transparent 512x256 grass diamond repeats at its
+original size on the native 2x2-cell lattice. Its pixels are not recoloured.
+The material mask protects complete dirt areas, including their stone detail;
+water/bank pixels and the master alpha remain unchanged. Edit the master and
+its material masks rather than repairing individual compiled fragments.
+
+The game assembly samples that master at the existing ground registrations,
+then applies the separate current-scene shadow and light layers. NPCs, light
+parameters, native cell keys, anchors and gameplay occupancy remain unchanged.
+The separately requested ladder correction translates its two rails and six
+rungs 0.7 world units along the wall toward the forge bay (negative X). Its
+lean, height and rung count remain unchanged, and all other mesh signatures
+match the approved model. Local body artwork and ground effects are rebuilt
+from that saved model so the previous ladder leaves no ghost. Lit compiled
+fragments are assembly outputs and may differ by world location; they are not
+independently authored ground tiles. Material edits follow the source mask; the separately updated forge effects stay within their existing region.
+
+The BC7 build reuses identical RGBA blocks with the existing alpha_slow profile;
+synthetic repeated, alpha-edge and non-square inputs produce byte-identical
+results to the original encoder. Unedited compressed blocks are copied directly.
+Private artwork, clean masters and captures remain excluded from Git. Keep the
+candidate uninstalled until the assembled gameplay and close views are reviewed.
+
+Private validation: the clean-master assembly updates 17,993 ground fragments
+while preserving all 25,058 native floor keys. All retained nonempty frames and
+six unrelated wall providers remain exact. The final forge floor fills the
+four additional native cells (64,62), (65,62), (64,63), (65,63). The ladder
+translation changes only the forge wall provider; all native bindings and the
+layout CSV remain byte-identical. Artwork outside its old/new ladder bounds
+also remains byte-identical to the approved forge.
+
+The forge and cathedral gameplay replays each completed 480 frames with four
+Classic/HD switches, 255 resident player pins and zero warm decodes, failures
+or evictions. The final moved-ladder forge replay independently passed those
+checks. This uses the previous stable private review renderer and does not
+resolve or retest the withdrawn experimental light renderer's driver failure.
+
+## Earlier rejected work
+
 Status: ground artwork withdrawn after visual review identified a native tile
 rule violation. Do not install this ground pass. Its location-specific crops
 preserved binding keys and alpha but did not preserve shared material reuse.
