@@ -2,6 +2,19 @@
 
 ## Native layout and complete assembly coverage, 2026-11-29
 
+The colour-derived grass/dirt interpretation was subsequently rejected for
+missing dirt at the forge and inn. The user's marked vanilla reference now
+supplies explicit visible grass boundaries for those corrections. Apply these
+material roles to the shared clean master in native map coordinates; do not
+infer another outline from illumination or reshape the apron to compensate.
+The user expressly warned that lines beneath buildings were assumptions.
+Treat those extensions as provisional, protect covered building samples and
+keep the uncertainty separate from confirmed visible edits. Native raised
+frames may themselves contain painted ground/shadow, so their opacity alone
+is not proof of a building silhouette or a material type. Keep models, native
+keys, collision, positions, lighting and shadow fields unchanged during this
+material-only correction. Private marked references remain excluded from Git.
+
 The subsequent user correction restricts material blending to actual grass/dirt
 boundaries. Estimated colour fractions may help recover the layout but must
 not be rendered as a whole-tile material wash. Solid dirt with no adjoining
