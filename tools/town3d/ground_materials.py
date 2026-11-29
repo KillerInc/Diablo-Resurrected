@@ -54,3 +54,21 @@ def feather_material_boundary(soil_region, grass_region):
     result[soil_edge] = .75
     result[grass_edge] = .25
     return result
+
+
+def replace_grass_colour(base_rgb, original_grass, graded_grass, grass_weight):
+    """Replace only the existing grass contribution; preserve dirt at weight 0."""
+    base = np.asarray(base_rgb, dtype=np.float32)
+    original = np.asarray(original_grass, dtype=np.float32)
+    graded = np.asarray(graded_grass, dtype=np.float32)
+    weight = np.asarray(grass_weight, dtype=np.float32)
+    if base.ndim < 2 or base.shape[-1] != 3:
+        raise ValueError('Expected RGB samples')
+    if original.shape != base.shape or graded.shape != base.shape:
+        raise ValueError('Grass samples must match the base RGB shape')
+    if weight.shape != base.shape[:-1] or not np.all(np.isfinite(weight)):
+        raise ValueError('Expected finite material weights matching RGB samples')
+    if np.any((weight < 0) | (weight > 1)):
+        raise ValueError('Grass weights must be in 0..1')
+    return np.rint(np.clip(base + weight[..., None]*(graded-original),
+                           0, 255)).astype(np.uint8)

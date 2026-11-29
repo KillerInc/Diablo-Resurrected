@@ -267,3 +267,14 @@ the bay's front post. The next candidate explicitly extends the continuous dirt
 work apron one world unit beyond the post line, with a feathered material edge.
 It does not alter the roof, ladder, building placement or cast-shadow projection.
 This correction remains a private review candidate pending visual approval.
+
+The grass colour pass retains the reviewed material map byte-for-byte. It uses
+confirmed unlit vanilla grass controls for colour calibration and grades a
+private copy of the supplied texture without changing its dimensions, alpha,
+world phase or luminance pattern. `replace_grass_colour` replaces only the grass
+contribution in the existing master; full dirt pixels are unchanged, and narrow
+contact-edge pixels retain their dirt contribution. River artwork is protected.
+Scene lighting and shadows remain separate and use the existing parameters.
+Tests cover pure dirt, full grass, contact-edge mixtures and invalid weights.
+The colour-matched artwork remains a private candidate for assembled visual
+review; no artwork or reference game data is included in source control.
