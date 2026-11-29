@@ -47,20 +47,34 @@ or evictions. The final moved-ladder forge replay independently passed those
 checks. This uses the previous stable private review renderer and does not
 resolve or retest the withdrawn experimental light renderer's driver failure.
 
-The first well/edge preview was rejected: it merely trimmed the grass patch
-and softened the same straight dirt boundary. That did not satisfy the request.
-The corrected source replaces grass beneath the well with existing intact dirt
-texture, retaining only a sparse, faint rim around the footprint. The forge
-verge uses a wider material transition with irregular coverage rather than a
-crisp straight edge. The native cells, placement and occupancy stay unchanged.
-The original supplied grass texture pixels and existing dirt material are reused.
+The early well/edge previews were rejected. They left an old-grass patch in
+the clean-water state and retained a straight dirt boundary beneath a blended
+strip. The missed grass was an assembly coverage defect: the flattened project
+used the tainted native well pieces, while the clean state had separate ground
+substitutions. Updating only the project's first two blocks missed those
+alternative pieces and some higher covered-ground substitutions.
 
-These changes are authored on a sibling clean master before game assembly.
-They update 163 floor fragments across four existing BC7 pages; all sprite
-records, bindings, layouts and wall artwork remain byte-identical. Earlier
-masters and previews remain intact as backups. The preview remains uninstalled. Its corrected in-game replay completed 480
-frames with four Classic/HD switches, 255 player pins and zero warm decodes,
-failures or evictions.
+The latest assembly expands its source sampling to all relevant covered-ground
+pieces, including every ground piece for both native well states. The clean
+master removes the old patch completely, then adds a new narrow ring using the
+supplied grass texture at the well's base. Existing well geometry supplies its
+separate cast shadow. The forge verge replaces the old straight-boundary pixels
+with intact dirt and grass textures selected by an irregular solid material
+mask. Only subpixel edge antialiasing remains; there is no translucent strip
+over the old boundary. Material transitions rejoin the retained source away
+from the edge. Native dirt cells (64,60) and (65,60) complete the floor behind the
+moved ladder. The entire nearby grass side is resampled from the supplied
+texture so the old straight-border pixels cannot survive outside the new edge.
+No new artwork is generated.
+
+This assembly updates 509 existing ground fragments across four existing BC7
+pages. All sprite metadata, native bindings, variants, layouts, building artwork,
+placement and occupancy remain byte-identical. Both well states' ground-piece
+coverage is checked explicitly. Earlier masters and previews are preserved.
+The final forge/well replay completed 480 frames, four Classic/HD switches,
+255 player pins and zero warm decodes, failures or evictions. The comparison
+uses the exact prior rejected preview beside the new in-game capture.
+The candidate remains uninstalled pending visual review.
 
 ## Earlier rejected work
 
