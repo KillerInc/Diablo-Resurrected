@@ -26,6 +26,13 @@ material accuracy. Rejected classification experiments remain uninstalled.
 
 Four synthetic tests cover alternate pieces, upper slots, native type bits,
 ambiguous/missing source rejection and left/right random-variant registration.
+`ground_materials.soil_fraction` projects the unlit catalogue onto measured
+pure-grass and pure-soil chroma endpoints. This retains intermediate material
+coverage rather than converting minor colour changes into binary dirt islands.
+Four additional synthetic tests cover known mixtures, neutral brightness,
+clamping and invalid input. This estimator is expressly limited to unlit
+material samples; reviewed warm-lit inn tiles and obscured floors use separate
+recipes. It must not classify red doorway rays as a new path silhouette.
 Private artwork, maps, models, captures and original game data are excluded
 from this source change. Assembled gameplay-scale and close visual review
 remain required before installation. Tile consolidation remains deferred.
