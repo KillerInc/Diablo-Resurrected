@@ -76,6 +76,15 @@ The final forge/well replay completed 480 frames, four Classic/HD switches,
 uses the exact prior rejected preview beside the new in-game capture.
 The candidate remains uninstalled pending visual review.
 
+The next requested adjustment fills the grass ring into a solid grass circle
+beneath the well. The visible outer extent is unchanged; the stone base hides
+its centre. Both native well states receive the filled source. The forge master
+region and 232 relevant compiled forge frames are verified byte-identical to
+the preceding uneven-edge preview. Earlier source masters remain preserved. The filled-circle in-game check
+passed 480 frames, four Classic/HD switches, 255 retained player pins and
+zero warm decodes, failures or evictions. The review shows the unoccluded
+source circle beside its assembled gameplay view.
+
 ## Earlier rejected work
 
 Status: ground artwork withdrawn after visual review identified a native tile
