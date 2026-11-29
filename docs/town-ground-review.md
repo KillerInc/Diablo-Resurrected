@@ -47,17 +47,20 @@ or evictions. The final moved-ladder forge replay independently passed those
 checks. This uses the previous stable private review renderer and does not
 resolve or retest the withdrawn experimental light renderer's driver failure.
 
-The subsequent well correction trims the broad grass patch to the base
-footprint and a narrow visible rim, as requested. It copies existing whole dirt
-material into the removed area; it does not extend nearest border pixels,
-which would create texture streaks. The forge dirt verge blends over a small
-band using intact source dirt and grass texture, removing the hard cell edge
-under the ladder. These edits are saved to a sibling clean master before
-assembly. They update 157 floor fragments across four existing BC7 pages;
-all sprite records, bindings, layouts and wall artwork remain byte-identical.
-The earlier master and preview remain intact as backups. The corrected final
-forge/well gameplay replay completed 480 frames, four Classic/HD switches,
-255 retained player pins and zero warm decodes, failures or evictions.
+The first well/edge preview was rejected: it merely trimmed the grass patch
+and softened the same straight dirt boundary. That did not satisfy the request.
+The corrected source replaces grass beneath the well with existing intact dirt
+texture, retaining only a sparse, faint rim around the footprint. The forge
+verge uses a wider material transition with irregular coverage rather than a
+crisp straight edge. The native cells, placement and occupancy stay unchanged.
+The original supplied grass texture pixels and existing dirt material are reused.
+
+These changes are authored on a sibling clean master before game assembly.
+They update 163 floor fragments across four existing BC7 pages; all sprite
+records, bindings, layouts and wall artwork remain byte-identical. Earlier
+masters and previews remain intact as backups. The preview remains uninstalled. Its corrected in-game replay completed 480
+frames with four Classic/HD switches, 255 player pins and zero warm decodes,
+failures or evictions.
 
 ## Earlier rejected work
 
