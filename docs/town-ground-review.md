@@ -2,6 +2,17 @@
 
 ## Native layout and complete assembly coverage, 2026-11-29
 
+The subsequent user correction restricts material blending to actual grass/dirt
+boundaries. Estimated colour fractions may help recover the layout but must
+not be rendered as a whole-tile material wash. Solid dirt with no adjoining
+grass stays solid, including mid-tile pixels and weathered/shadowed dirt.
+`feather_material_boundary` accepts disjoint solid material regions and mixes
+only the immediate native-pixel edge on either side. Transparent/unclassified
+space is not grass and cannot trigger feathering. Four boundary tests cover
+solid interiors, touching edges, empty neighbours and overlapping inputs.
+The authoring pass also fills unsupported grass holes in dirt while retaining
+regions connected to reviewed grass tiles and the explicit approved well circle.
+
 The user clarified that `ground-layout/Ground-4x.png` is an enlarged vanilla
 reference. It must not be treated as an authoritative separated material mask.
 Use native MIN records and original tile placements for registration. Baked
