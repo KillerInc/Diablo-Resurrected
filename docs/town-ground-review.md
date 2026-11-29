@@ -85,6 +85,12 @@ passed 480 frames, four Classic/HD switches, 255 retained player pins and
 zero warm decodes, failures or evictions. The review shows the unoccluded
 source circle beside its assembled gameplay view.
 
+The following size adjustment widens the filled well grass circle by 10%,
+keeping its centre and grass pattern fixed. The forge source region and its
+232 relevant compiled fragments remain byte-identical to the preceding pass.
+The widened-circle gameplay replay passed 480 frames, four Classic/HD
+switches, 255 player pins and zero warm decodes, failures or evictions.
+
 ## Earlier rejected work
 
 Status: ground artwork withdrawn after visual review identified a native tile
