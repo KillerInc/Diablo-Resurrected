@@ -58,6 +58,7 @@
 #include "options.h"
 #include "reincarnated/hd_renderer.hpp"
 #include "reincarnated/gpu_terrain.hpp"
+#include "reincarnated/hd_native_town.hpp"
 #include "reincarnated/gpu_ui.hpp"
 #include "reincarnated/raster_bridge.hpp"
 #include "panels/charpanel.hpp"
@@ -610,6 +611,10 @@ void DrawCell(const Surface &out, const Lightmap lightmap, Point tilePosition, P
 #endif
 
 	const MICROS *pMap = &DPieceMicros[levelPieceId];
+	const std::byte *tileCells = pDungeonCels.get();
+#ifdef USE_SDL3
+	reincarnated::GetHdNativeTownCell(tilePosition.x, tilePosition.y, levelPieceId, pMap, tileCells);
+#endif
 
 	const uint8_t *tbl = LightTables[lightTableIndex].data();
 	const uint8_t *foliageTbl = tbl;
@@ -678,10 +683,10 @@ void DrawCell(const Surface &out, const Lightmap lightmap, Point tilePosition, P
 		if (!isFloor || tileType == TileType::TransparentSquare) {
 			if (isFloor && tileType == TileType::TransparentSquare) {
 				RenderTileFoliage(out, bleedLightmap, targetBufferPosition,
-				    pDungeonCels.get(), levelCelBlock, foliageTbl);
+				    tileCells, levelCelBlock, foliageTbl);
 			} else {
 				RenderTile(out, bleedLightmap, targetBufferPosition,
-				    pDungeonCels.get(), levelCelBlock, getFirstTileMaskLeft(tileType), tbl);
+				    tileCells, levelCelBlock, getFirstTileMaskLeft(tileType), tbl);
 			}
 		}
 	}
@@ -690,10 +695,10 @@ void DrawCell(const Surface &out, const Lightmap lightmap, Point tilePosition, P
 		if (!isFloor || tileType == TileType::TransparentSquare) {
 			if (isFloor && tileType == TileType::TransparentSquare) {
 				RenderTileFoliage(out, bleedLightmap, targetBufferPosition + RightFrameDisplacement,
-				    pDungeonCels.get(), levelCelBlock, foliageTbl);
+				    tileCells, levelCelBlock, foliageTbl);
 			} else {
 				RenderTile(out, bleedLightmap, targetBufferPosition + RightFrameDisplacement,
-				    pDungeonCels.get(), levelCelBlock, getFirstTileMaskRight(tileType), tbl);
+				    tileCells, levelCelBlock, getFirstTileMaskRight(tileType), tbl);
 			}
 		}
 	}
@@ -704,7 +709,7 @@ void DrawCell(const Surface &out, const Lightmap lightmap, Point tilePosition, P
 			const LevelCelBlock levelCelBlock { pMap->mt[i] };
 			if (levelCelBlock.hasValue()) {
 				RenderTile(out, bleedLightmap, targetBufferPosition,
-				    pDungeonCels.get(), levelCelBlock,
+				    tileCells, levelCelBlock,
 				    transparency ? MaskType::Transparent : MaskType::Solid, foliageTbl);
 			}
 		}
@@ -712,7 +717,7 @@ void DrawCell(const Surface &out, const Lightmap lightmap, Point tilePosition, P
 			const LevelCelBlock levelCelBlock { pMap->mt[i + 1] };
 			if (levelCelBlock.hasValue()) {
 				RenderTile(out, bleedLightmap, targetBufferPosition + RightFrameDisplacement,
-				    pDungeonCels.get(), levelCelBlock,
+				    tileCells, levelCelBlock,
 				    transparency ? MaskType::Transparent : MaskType::Solid, foliageTbl);
 			}
 		}
@@ -756,18 +761,23 @@ void DrawFloorTile(const Surface &out, const Lightmap &lightmap, Point tilePosit
 #endif
 
 	const uint16_t levelPieceId = dPiece[tilePosition.x][tilePosition.y];
+	const MICROS *pMap = &DPieceMicros[levelPieceId];
+	const std::byte *tileCells = pDungeonCels.get();
+#ifdef USE_SDL3
+	reincarnated::GetHdNativeTownCell(tilePosition.x, tilePosition.y, levelPieceId, pMap, tileCells);
+#endif
 	{
-		const LevelCelBlock levelCelBlock { DPieceMicros[levelPieceId].mt[0] };
+		const LevelCelBlock levelCelBlock { pMap->mt[0] };
 		if (levelCelBlock.hasValue()) {
 			RenderTileFrame(out, lightmap, targetBufferPosition, TileType::LeftTriangle,
-			    GetDunFrame(pDungeonCels.get(), levelCelBlock.frame()), DunFrameTriangleHeight, MaskType::Solid, tbl);
+			    GetDunFrame(tileCells, levelCelBlock.frame()), DunFrameTriangleHeight, MaskType::Solid, tbl);
 		}
 	}
 	{
-		const LevelCelBlock levelCelBlock { DPieceMicros[levelPieceId].mt[1] };
+		const LevelCelBlock levelCelBlock { pMap->mt[1] };
 		if (levelCelBlock.hasValue()) {
 			RenderTileFrame(out, lightmap, targetBufferPosition + RightFrameDisplacement, TileType::RightTriangle,
-			    GetDunFrame(pDungeonCels.get(), levelCelBlock.frame()), DunFrameTriangleHeight, MaskType::Solid, tbl);
+			    GetDunFrame(tileCells, levelCelBlock.frame()), DunFrameTriangleHeight, MaskType::Solid, tbl);
 		}
 	}
 }
@@ -1024,9 +1034,19 @@ void DrawDungeon(const Surface &out, const Lightmap &lightmap, Point tilePositio
                     dPiece[tilePosition.x - 1][tilePosition.y - 1]))
                 return;
 #endif
+#ifdef USE_SDL3
+			OptionalClxSprite hdLeaf;
+			if (reincarnated::GetHdNativeTownLeaf(tilePosition.x - 1, tilePosition.y - 1,
+			        dPiece[tilePosition.x - 1][tilePosition.y - 1], hdLeaf)) {
+				if (hdLeaf) ClxDraw(out, targetBufferPosition + Displacement { 0, -TILE_HEIGHT }, *hdLeaf);
+			} else {
+#endif
 			const int8_t bArch = dSpecial[tilePosition.x - 1][tilePosition.y - 1] - 1;
 			if (bArch >= 0)
 				ClxDraw(out, targetBufferPosition + Displacement { 0, -TILE_HEIGHT }, (*pSpecialCels)[bArch]);
+#ifdef USE_SDL3
+			}
+#endif
 		}
 	}
 }
@@ -2034,6 +2054,13 @@ void DrawAndBlit()
 	// The isolated replay can frame the test patch without moving its hero.
 	if (leveltype == DTYPE_TOWN && demo::IsRunning() && SDL_getenv("D1R_HD_RC2_ROCK_CAMERA") != nullptr)
 		camera = { 87, 14 };
+	if (leveltype == DTYPE_TOWN && demo::IsRunning()) {
+		if (const char *position = SDL_getenv("D1R_TOWN_TEST_CAMERA")) {
+			int x, y;
+			if (SDL_sscanf(position, "%d,%d", &x, &y) == 2 && x >= 2 && x < MAXDUNX - 2 && y >= 2 && y < MAXDUNY - 2)
+				camera = { x, y };
+		}
+	}
 	if (leveltype == DTYPE_TOWN && demo::IsRunning() && SDL_getenv("D1R_HD_RC2_WALK_REPLAY") != nullptr) {
 		static Point last { -1, -1 };
 		if (last != MyPlayer->position.tile) {

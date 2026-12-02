@@ -1,4 +1,5 @@
 #include "gpu_terrain.hpp"
+#include "hd_native_town.hpp"
 #include "town_wall_bindings.hpp"
 #include "town_ground_variants.hpp"
 #include "town_light_masks.hpp"
@@ -394,6 +395,7 @@ void WarmTownLights()
 }
 bool Warm()
 {
+	if (HdNativeTownInvalid()) return false;
 	if (warmed) return bool(material);
 	warmed = true;
 	if (!pipeline || materialPath.empty()) return false;
@@ -566,6 +568,7 @@ void InitializeGpuTerrain(SDL_GPUDevice *target)
 }
 void ReleaseGpuTerrainLevel()
 {
+	ClearHdNativeTown();
 	material.reset();
 	sources.clear();
 	originals.clear();
@@ -611,11 +614,12 @@ void DestroyGpuTerrain()
 	warmed = false;
 	device = nullptr;
 }
-void RegisterGpuTerrain(const std::byte *cells, std::span<const std::pair<uint16_t, devilution::DunFrameInfo>> frames)
+void RegisterGpuTerrain(const std::byte *cells, std::span<const std::pair<uint16_t, devilution::DunFrameInfo>> frames, unsigned basePieces)
 {
 	using namespace devilution;
 	sources.clear();
 	originals.clear();
+	ClearHdNativeTown();
 	material.reset();
 	warmed = false;
 	materialPath.clear();
@@ -630,14 +634,15 @@ void RegisterGpuTerrain(const std::byte *cells, std::span<const std::pair<uint16
 	default: return;
 	}
 	materialPath = std::string("hd/levels/") + stem + ".png";
+	if (leveltype == DTYPE_TOWN && !frames.empty()) LoadHdNativeTown(frames.back().first, basePieces);
 	const char *preview = SDL_getenv("D1R_HD_RC2_ROCK_TEST");
 	rockPreview = leveltype == DTYPE_TOWN && preview != nullptr && std::strcmp(preview, "1") == 0;
 	layeredRockPreview = leveltype == DTYPE_TOWN && preview != nullptr && std::strcmp(preview, "2") == 0;
 	const char *house = SDL_getenv("D1R_HD_RC2_HOUSE_TEST");
 	AssetBytes installedTownPass;
-	const bool automaticTownPass = leveltype == DTYPE_TOWN && house == nullptr && !rockPreview && !layeredRockPreview
+	const bool automaticTownPass = leveltype == DTYPE_TOWN && !HdNativeTownRequired() && house == nullptr && !rockPreview && !layeredRockPreview
 	    && GetHdAssetStore().read("hd/levels/towndata/tristram-walls-authored.bindings", installedTownPass);
-	housePreview = leveltype == DTYPE_TOWN && (automaticTownPass || (house != nullptr && std::strcmp(house, "1") == 0));
+	housePreview = leveltype == DTYPE_TOWN && !HdNativeTownRequired() && (automaticTownPass || (house != nullptr && std::strcmp(house, "1") == 0));
 	houseBindings.clear();
 	townGroundVariants.clear();
 	if (housePreview) {
@@ -658,6 +663,11 @@ void RegisterGpuTerrain(const std::byte *cells, std::span<const std::pair<uint16
 	if (housePreview)
 		materialPath = layeredRockPreview ? "hd/levels/towndata/town-rc2-combined.png" : "hd/levels/towndata/town-rc2-house.png";
 	palettePath = std::string("levels/") + stem + (leveltype == DTYPE_HELL ? "_1.pal" : ".pal");
+	RegisterAdditionalGpuTerrain(cells, frames);
+}
+void RegisterAdditionalGpuTerrain(const std::byte *cells, std::span<const std::pair<uint16_t, devilution::DunFrameInfo>> frames)
+{
+	using namespace devilution;
 	for (size_t i = 0; i < frames.size(); ++i) {
 		const auto *source = GetDunFrame(cells, uint32_t(i + 1));
 		const auto &[original, info] = frames[i];

@@ -202,7 +202,7 @@ void SetDungeonMicros(std::unique_ptr<std::byte[]> &dungeonCels, uint_fast8_t &m
 	});
 	ReencodeDungeonCels(dungeonCels, frameToTypeList);
 #ifdef USE_SDL3
-	reincarnated::RegisterGpuTerrain(dungeonCels.get(), frameToTypeList);
+	reincarnated::RegisterGpuTerrain(dungeonCels.get(), frameToTypeList, unsigned(tileCount / blocks));
 #endif
 
 	std::vector<std::pair<uint16_t, uint16_t>> celBlockAdjustments = ComputeCelBlockAdjustments(frameToTypeList);

@@ -2617,6 +2617,11 @@ void InitPlayer(Player &player, bool firstTime)
 				player.position.tile = { 69, 68 };
 			else
 				player.position.tile = { 76, 76 };
+			if (const char *position = SDL_getenv("D1R_TOWN_TEST_HERO")) {
+				int x, y;
+				if (SDL_sscanf(position, "%d,%d", &x, &y) == 2 && x >= 2 && x < MAXDUNX - 2 && y >= 2 && y < MAXDUNY - 2)
+					player.position.tile = { static_cast<WorldTileCoord>(x), static_cast<WorldTileCoord>(y) };
+			}
 			ViewPosition = player.position.tile;
 		}
 #endif

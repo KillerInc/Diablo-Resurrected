@@ -1,4 +1,6 @@
 #include "gpu_sprites.hpp"
+#include "hd_native_town.hpp"
+#include "gpu_terrain.hpp"
 #include "gpu_coverage.hpp"
 #include "gpu_ui.hpp"
 #include "world_sprite_indices.hpp"
@@ -149,6 +151,8 @@ std::shared_ptr<GpuSheet> CreateGpuUiIndices(unsigned w,unsigned h,const uint8_t
     return sheet;
 }
 std::shared_ptr<GpuSheet> LoadGpuSheet(const SheetSource &source){
+    if(source.path.starts_with("hd/levels/towndata/") && HdNativeTownInvalid())return {};
+    if(source.path=="hd/levels/towndata/towns.png" && HdNativeTownRequired() && (!GpuTerrainActive() || GpuTerrainNativeCaptureActive()))return {};
     if(!pipeline||!sampler||!nearestPipeline)return {};
     const std::lock_guard<std::mutex> lock(cacheMutex);
     auto found=sheets.find(source.path);if(found!=sheets.end())return found->second;

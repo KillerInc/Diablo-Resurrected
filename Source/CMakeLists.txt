@@ -89,6 +89,7 @@ set(libdevilutionx_SRCS
   reincarnated/world_sprite_indices.cpp
   reincarnated/gpu_sprites.cpp
   reincarnated/gpu_terrain.cpp
+  reincarnated/hd_native_town.cpp
   engine/palette.cpp
   engine/sound_position.cpp
   engine/trn.cpp
